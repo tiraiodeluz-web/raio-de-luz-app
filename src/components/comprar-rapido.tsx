@@ -1,26 +1,49 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { SeletorSantoSheet } from '@/components/seletor-santo-sheet';
+import { Button } from '@/components/button';
+import { SeletorQuantidade } from '@/components/seletor-quantidade';
+import { TextField } from '@/components/text-field';
+import { ThemedText } from '@/components/themed-text';
+import { BrandColors, Spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/auth-context';
 import { useAdicionarAoCarrinho } from '@/lib/carrinho';
-import { ehSantoPersonalizado, useProdutoDetalhe, type ProdutoResumo } from '@/lib/produtos';
+import { formatarReais, precoExibido } from '@/lib/formatacao';
+import { urlImagem } from '@/lib/imagem';
+import { ehSantoPersonalizado, useProdutoDetalhe, type ProdutoResumo, type SantoDoProduto } from '@/lib/produtos';
 import { useToast } from '@/lib/toast-context';
+import { useVoarCarrinho } from '@/lib/voar-carrinho';
 
 type Props = {
   produto: ProdutoResumo;
   onFechar: () => void;
 };
 
-// Compra rápida pelo botão "Comprar" da Home e das ofertas (sem abrir o
-// detalhe do produto). Regra 14: sem personalização adiciona direto; com
-// santo, abre o seletor. Regra 17 (bug corrigido): sem login vai para o Login.
+export function textoAdicionado(quantidade: number, offline: boolean): string {
+  if (offline) return 'Sem internet: vai ser enviado ao carrinho quando a conexão voltar.';
+  return `${quantidade} ${quantidade === 1 ? 'un. adicionada' : 'un. adicionadas'} ao carrinho`;
+}
+
+// Folha "Escolha os detalhes" do botão "Comprar" (Home, ofertas, listas):
+// foto, preço, santo, quantidade e o botão de adicionar. Ao adicionar, a
+// folha fecha, uma bolinha voa até o carrinho e o aviso diz quantas unidades
+// foram. Sem login, vai para o Login.
 export function ComprarRapido({ produto, onFechar }: Props) {
   const { session } = useAuth();
   const { data } = useProdutoDetalhe(produto.id);
   const adicionar = useAdicionarAoCarrinho();
   const { mostrarToast } = useToast();
-  const semPersonalizacao = !!data && (!data.produto.personalizavel || data.santos.length === 0);
+  const { voar, medirCentro } = useVoarCarrinho();
+  const botaoRef = useRef<View>(null);
+
+  const [quantidade, setQuantidade] = useState(produto.embalagem || 1);
+  const [santo, setSanto] = useState<SantoDoProduto | null>(null);
+  const [texto, setTexto] = useState('');
+  const [erroTexto, setErroTexto] = useState(false);
 
   useEffect(() => {
     if (!session) {
@@ -30,61 +53,169 @@ export function ComprarRapido({ produto, onFechar }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
-  const snapshotProduto = {
-    nome: produto.nome,
-    sku: produto.sku,
-    preco: produto.preco,
-    preco_promocional: produto.preco_promocional,
-    imagem_principal: produto.imagem_principal,
-    embalagem: produto.embalagem,
-  };
+  const santos = data?.produto.personalizavel ? data.santos : [];
+  const precisaSanto = santos.length > 0;
 
-  function aoAdicionar(resultado: { offline: boolean }) {
-    mostrarToast(resultado.offline ? 'Sem internet: vai ser enviado ao carrinho quando a conexão voltar.' : 'Adicionado ao carrinho!');
-  }
-
-  function aoFalhar(erro: unknown) {
-    mostrarToast(erro instanceof Error ? erro.message : 'Não foi possível adicionar ao carrinho.');
-  }
-
+  // Já abre com um santo marcado (o primeiro com foto), como na tela do produto.
   useEffect(() => {
-    if (session && semPersonalizacao) {
-      // mutateAsync (e não mutate com callbacks): este componente é desmontado
-      // logo abaixo, e o React Query descarta os callbacks do mutate() quando
-      // isso acontece — o aviso "Adicionado ao carrinho!" nunca aparecia.
-      adicionar.mutateAsync({ produtoId: produto.id, produtoSnapshot: snapshotProduto }).then(aoAdicionar, aoFalhar);
-      onFechar();
+    if (santos.length > 0 && !santo) {
+      setSanto(santos.find((s) => s.fotoUrl || ehSantoPersonalizado(s)) ?? santos[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, semPersonalizacao]);
+  }, [data]);
 
-  if (!session || !data || semPersonalizacao) return null;
+  useEffect(() => {
+    setTexto('');
+    setErroTexto(false);
+  }, [santo?.id]);
+
+  const personalizado = ehSantoPersonalizado(santo);
+  const foto = (precisaSanto && santo?.fotoUrl) || produto.imagem_principal;
+  const preco = precoExibido(produto.preco, produto.preco_promocional);
+
+  async function aoAdicionar() {
+    if (personalizado && !texto.trim()) {
+      setErroTexto(true);
+      return;
+    }
+    const origem = await medirCentro(botaoRef);
+    try {
+      const resultado = await adicionar.mutateAsync({
+        produtoId: produto.id,
+        quantidade,
+        santoId: precisaSanto ? santo?.id ?? null : null,
+        santoNome: precisaSanto ? santo?.nome ?? null : null,
+        fotoUrl: foto,
+        personalizacao: personalizado ? texto.trim() : null,
+        produtoSnapshot: {
+          nome: produto.nome,
+          sku: produto.sku,
+          preco: produto.preco,
+          preco_promocional: produto.preco_promocional,
+          imagem_principal: produto.imagem_principal,
+          embalagem: produto.embalagem,
+        },
+      });
+      mostrarToast(textoAdicionado(quantidade, resultado.offline));
+      onFechar();
+      if (origem) voar(origem);
+    } catch (erro) {
+      mostrarToast(erro instanceof Error ? erro.message : 'Não foi possível adicionar ao carrinho.');
+    }
+  }
+
+  if (!session) return null;
 
   return (
-    <SeletorSantoSheet
-      visivel
-      santos={data.santos}
-      carregando={adicionar.isPending}
-      onFechar={onFechar}
-      onSelecionar={(santo) => {
-        onFechar();
-        // Personalização precisa de um campo de texto que a compra rápida
-        // não tem espaço pra mostrar — manda pra tela do produto, que já
-        // cuida disso.
-        if (ehSantoPersonalizado(santo)) {
-          router.push(`/produto/${produto.id}`);
-          return;
-        }
-        adicionar
-          .mutateAsync({
-            produtoId: produto.id,
-            santoId: santo.id,
-            santoNome: santo.nome,
-            fotoUrl: santo.fotoUrl,
-            produtoSnapshot: snapshotProduto,
-          })
-          .then(aoAdicionar, aoFalhar);
-      }}
-    />
+    <Modal visible animationType="slide" transparent onRequestClose={onFechar}>
+      <Pressable style={styles.fundo} onPress={onFechar} />
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.folhaWrapper} pointerEvents="box-none">
+        <SafeAreaView edges={['bottom']} style={styles.folha}>
+          <View style={styles.cabecalho}>
+            <ThemedText type="smallBold" style={styles.tituloFolha}>
+              Escolha os detalhes
+            </ThemedText>
+            <Pressable onPress={onFechar} hitSlop={10}>
+              <Ionicons name="close" size={22} color={BrandColors.fundoEscuro} />
+            </Pressable>
+          </View>
+
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.conteudo}>
+            <View style={styles.fotoContainer}>
+              {foto ? (
+                <Image
+                  source={{ uri: urlImagem(foto, 'card') }}
+                  style={styles.foto}
+                  contentFit="contain"
+                  cachePolicy="memory-disk"
+                  transition={120}
+                />
+              ) : null}
+            </View>
+
+            <ThemedText type="smallBold" numberOfLines={2} style={styles.nome}>
+              {produto.nome}
+            </ThemedText>
+            <ThemedText type="title" style={styles.preco}>
+              {formatarReais(preco)}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              Mínimo: {produto.embalagem || 1} un.
+            </ThemedText>
+
+            {precisaSanto ? (
+              <View style={styles.bloco}>
+                <ThemedText type="smallBold">Santo: {santo?.nome ?? '—'}</ThemedText>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.listaSantos}>
+                  {santos.map((s) => (
+                    <Pressable
+                      key={s.id}
+                      style={[styles.santo, s.id === santo?.id && styles.santoSelecionado]}
+                      onPress={() => setSanto(s)}>
+                      {s.miniaturaUrl ? (
+                        <Image source={{ uri: urlImagem(s.miniaturaUrl, 'miniatura') }} style={styles.santoFoto} contentFit="cover" cachePolicy="memory-disk" />
+                      ) : (
+                        <View style={styles.santoSemFoto}>
+                          <Ionicons name="create-outline" size={20} color={BrandColors.fundoEscuro} />
+                        </View>
+                      )}
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
+
+            {personalizado ? (
+              <TextField
+                rotulo="Como você quer a personalização?"
+                value={texto}
+                onChangeText={(t) => {
+                  setTexto(t);
+                  if (erroTexto) setErroTexto(false);
+                }}
+                placeholder="Ex.: nome, frase, data..."
+                multiline
+                erro={erroTexto ? 'Informe como você quer a personalização.' : undefined}
+              />
+            ) : null}
+
+            <View style={styles.bloco}>
+              <ThemedText type="smallBold">Quantidade</ThemedText>
+              <SeletorQuantidade quantidade={quantidade} embalagem={produto.embalagem || 1} onAlterar={setQuantidade} />
+            </View>
+          </ScrollView>
+
+          <View ref={botaoRef} collapsable={false} style={styles.rodape}>
+            <Button
+              titulo={`Adicionar ao carrinho · ${quantidade} un.`}
+              icone="cart"
+              onPress={aoAdicionar}
+              carregando={adicionar.isPending}
+              disabled={!data}
+            />
+          </View>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  fundo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
+  folhaWrapper: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  folha: { borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '88%', backgroundColor: '#ffffff' },
+  cabecalho: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.three },
+  tituloFolha: { fontSize: 16, color: BrandColors.fundoEscuro },
+  conteudo: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.three, gap: Spacing.two },
+  fotoContainer: { height: 200, backgroundColor: '#ffffff' },
+  foto: { width: '100%', height: '100%' },
+  nome: { color: BrandColors.fundoEscuro },
+  preco: { fontSize: 24, lineHeight: 30, color: BrandColors.fundoEscuro },
+  bloco: { gap: Spacing.two },
+  listaSantos: { gap: Spacing.two },
+  santo: { width: 52, height: 52, borderRadius: 8, overflow: 'hidden', borderWidth: 2, borderColor: '#E5E6EC' },
+  santoSelecionado: { borderColor: BrandColors.fundoEscuro },
+  santoFoto: { width: '100%', height: '100%' },
+  santoSemFoto: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F1EB' },
+  rodape: { padding: Spacing.three },
+});

@@ -1,6 +1,7 @@
 import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BarraAbas } from '@/components/barra-abas';
 import { CabecalhoVoltar } from '@/components/cabecalho-voltar';
 import { EstadoVazio } from '@/components/estado-vazio';
 import { ProdutoCard } from '@/components/produto-card';
@@ -11,7 +12,7 @@ export default function FavoritosScreen() {
   const { data: produtos, isLoading } = useProdutosFavoritos();
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <CabecalhoVoltar titulo="Meus favoritos" />
       {isLoading ? (
         <ActivityIndicator style={styles.carregando} />
@@ -36,6 +37,7 @@ export default function FavoritosScreen() {
           )}
         />
       )}
+    <BarraAbas />
     </SafeAreaView>
   );
 }

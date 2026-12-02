@@ -55,6 +55,41 @@ export type Database = {
           },
         ]
       }
+      avaliacoes_app: {
+        Row: {
+          comentario: string | null
+          criado_em: string
+          estrelas: number
+          id: string
+          plataforma: string | null
+          usuario_id: string
+        }
+        Insert: {
+          comentario?: string | null
+          criado_em?: string
+          estrelas: number
+          id?: string
+          plataforma?: string | null
+          usuario_id: string
+        }
+        Update: {
+          comentario?: string | null
+          criado_em?: string
+          estrelas?: number
+          id?: string
+          plataforma?: string | null
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "avaliacoes_app_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assistente_uso: {
         Row: {
           dia: string

@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
+import { BarraAbas } from '@/components/barra-abas';
 import { CabecalhoVoltar } from '@/components/cabecalho-voltar';
 import { EstadoVazio } from '@/components/estado-vazio';
 import { ThemedText } from '@/components/themed-text';
@@ -64,7 +65,7 @@ export default function KitScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <CabecalhoVoltar titulo="Kit" />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.fotoContainer}>
@@ -93,6 +94,7 @@ export default function KitScreen() {
       <View style={styles.rodape}>
         <Button titulo="Adicionar kit ao carrinho" icone="cart" onPress={adicionarKit} carregando={adicionar.isPending} />
       </View>
+    <BarraAbas />
     </SafeAreaView>
   );
 }

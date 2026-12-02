@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BarraAbas } from '@/components/barra-abas';
 import { CabecalhoVoltar } from '@/components/cabecalho-voltar';
 import { GradeProdutos } from '@/components/grade-produtos';
 import { TextField } from '@/components/text-field';
@@ -23,7 +24,7 @@ export default function BuscaScreen() {
   const query = useProdutos({ tipo: 'busca', termo });
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <CabecalhoVoltar titulo="Buscar" />
       <View style={styles.campo}>
         <TextField value={texto} onChangeText={setTexto} autoFocus placeholder="O que você procura?" icone="search" />
@@ -33,6 +34,7 @@ export default function BuscaScreen() {
         mostrarContagem={termo.trim().length > 0}
         mensagemVazio={termo.trim().length > 0 ? 'Nenhum produto encontrado' : 'Digite para buscar'}
       />
+    <BarraAbas />
     </SafeAreaView>
   );
 }

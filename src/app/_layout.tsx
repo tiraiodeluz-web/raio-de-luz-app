@@ -8,12 +8,14 @@ import * as Updates from 'expo-updates';
 import { useEffect } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AvaliarApp } from '@/components/avaliar-app';
 import { AvisoAtualizacao } from '@/components/aviso-atualizacao';
 import { RODANDO_NO_EXPO_GO } from '@/lib/ambiente';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
 import { useSincronizarCarrinhoOffline } from '@/lib/carrinho-offline';
 import { definirTelaAtual, instalarMonitorGlobal, registrarErro } from '@/lib/monitor-erros';
 import { ToastProvider } from '@/lib/toast-context';
+import { VoarCarrinhoProvider } from '@/lib/voar-carrinho';
 
 SplashScreen.preventAutoHideAsync();
 instalarMonitorGlobal();
@@ -61,7 +63,9 @@ export default function RootLayout() {
             está em modo escuro. */}
         <ThemeProvider value={DefaultTheme}>
           <ToastProvider>
-            <GuardiaoDeRotas />
+            <VoarCarrinhoProvider>
+              <GuardiaoDeRotas />
+            </VoarCarrinhoProvider>
           </ToastProvider>
         </ThemeProvider>
       </AuthProvider>
@@ -121,6 +125,7 @@ function GuardiaoDeRotas() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
       </Stack>
+      <AvaliarApp />
       {/* Expo Go (SDK 53+) quebra só de importar expo-notifications — nem
           chega a chamar nada. RODANDO_NO_EXPO_GO é fixo durante toda a vida
           do app, então montar/desmontar este componente condicionalmente

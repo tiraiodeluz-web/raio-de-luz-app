@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BarraAbas } from '@/components/barra-abas';
 import { Button } from '@/components/button';
 import { CabecalhoVoltar } from '@/components/cabecalho-voltar';
+import { textoAdicionado } from '@/components/comprar-rapido';
 import { ProdutoCard } from '@/components/produto-card';
 import { SecaoCabecalho } from '@/components/secao-cabecalho';
 import { SeletorQuantidade } from '@/components/seletor-quantidade';
@@ -20,6 +22,7 @@ import { useAlternarFavorito, useFavoritosIds } from '@/lib/favoritos';
 import { formatarReais, percentualDesconto, precoExibido } from '@/lib/formatacao';
 import { ehSantoPersonalizado, useProdutoDetalhe, useProdutosRecomendados, useRegistrarVisualizacao, type SantoDoProduto } from '@/lib/produtos';
 import { useToast } from '@/lib/toast-context';
+import { useVoarCarrinho } from '@/lib/voar-carrinho';
 import { useRecursos20 } from '@/lib/versao-app';
 import { urlImagem } from '@/lib/imagem';
 
@@ -30,6 +33,8 @@ export default function DetalheProdutoScreen() {
   useRegistrarVisualizacao(id);
   const adicionar = useAdicionarAoCarrinho();
   const { mostrarToast } = useToast();
+  const { voar, medirCentro } = useVoarCarrinho();
+  const botaoRef = useRef<View>(null);
   const { data: favoritosIds } = useFavoritosIds();
   const alternarFavorito = useAlternarFavorito();
 
@@ -72,9 +77,11 @@ export default function DetalheProdutoScreen() {
 
   if (isLoading || !data) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <CabecalhoVoltar />
         <ActivityIndicator style={styles.carregando} />
+        <View style={styles.espaco} />
+        <BarraAbas />
       </SafeAreaView>
     );
   }
@@ -86,7 +93,7 @@ export default function DetalheProdutoScreen() {
   const preco = precoExibido(produto.preco, produto.preco_promocional);
   const desconto = percentualDesconto(produto.preco, produto.preco_promocional);
 
-  function adicionarAoCarrinho() {
+  async function adicionarAoCarrinho() {
     // Regra 17 (bug corrigido): sem login, manda para o Login como no resto do app.
     if (!session) {
       router.push('/(auth)/login');
@@ -96,6 +103,7 @@ export default function DetalheProdutoScreen() {
       setErroPersonalizacao(true);
       return;
     }
+    const origem = await medirCentro(botaoRef);
     adicionar.mutate(
       {
         produtoId: produto.id,
@@ -116,9 +124,8 @@ export default function DetalheProdutoScreen() {
       {
         onSuccess: (resultado) => {
           setTextoPersonalizacao('');
-          mostrarToast(
-            resultado.offline ? 'Sem internet: vai ser enviado ao carrinho quando a conexão voltar.' : 'Adicionado ao carrinho!',
-          );
+          mostrarToast(textoAdicionado(quantidade, resultado.offline));
+          if (origem) voar(origem);
         },
         onError: (erro) => mostrarToast(erro instanceof Error ? erro.message : 'Não foi possível adicionar ao carrinho.'),
       },
@@ -135,7 +142,7 @@ export default function DetalheProdutoScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <CabecalhoVoltar
         titulo="Detalhes do Produto"
         acao={
@@ -261,7 +268,7 @@ export default function DetalheProdutoScreen() {
         ) : null}
       </ScrollView>
 
-      <View style={styles.rodape}>
+      <View ref={botaoRef} collapsable={false} style={styles.rodape}>
         <Button
           titulo="Adicionar ao carrinho"
           icone="cart"
@@ -269,6 +276,7 @@ export default function DetalheProdutoScreen() {
           carregando={adicionar.isPending}
         />
       </View>
+      <BarraAbas />
     </SafeAreaView>
   );
 }
@@ -276,6 +284,7 @@ export default function DetalheProdutoScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#ffffff' },
   carregando: { marginTop: Spacing.five },
+  espaco: { flex: 1 },
   compartilhar: { marginLeft: 'auto', padding: Spacing.half },
   scroll: { paddingBottom: Spacing.six },
   fotoContainer: { aspectRatio: 1, backgroundColor: '#ffffff' },

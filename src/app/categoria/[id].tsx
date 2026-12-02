@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BarraAbas } from '@/components/barra-abas';
 import { CabecalhoVoltar } from '@/components/cabecalho-voltar';
 import { FiltroChips } from '@/components/filtro-chips';
 import { GradeProdutos } from '@/components/grade-produtos';
@@ -27,7 +28,7 @@ export default function CategoriaScreen() {
   const query = useProdutos({ tipo: 'categoria', id: id as string, catalogoId: filtro });
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <CabecalhoVoltar titulo={categoria.data?.nome ?? 'Categoria'} />
       <GradeProdutos
         query={query}
@@ -36,6 +37,7 @@ export default function CategoriaScreen() {
         mensagemVazio="Nenhum produto nesta categoria"
         filtros={<FiltroChips opcoes={opcoes.data ?? []} selecionado={filtro} onSelecionar={setFiltro} />}
       />
+    <BarraAbas />
     </SafeAreaView>
   );
 }
