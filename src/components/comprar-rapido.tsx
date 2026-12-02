@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { SeletorQuantidade } from '@/components/seletor-quantidade';
@@ -39,6 +39,7 @@ export function ComprarRapido({ produto, onFechar }: Props) {
   const { mostrarToast } = useToast();
   const { voar, medirCentro } = useVoarCarrinho();
   const botaoRef = useRef<View>(null);
+  const insets = useSafeAreaInsets();
 
   const [quantidade, setQuantidade] = useState(produto.embalagem || 1);
   const [santo, setSanto] = useState<SantoDoProduto | null>(null);
@@ -61,6 +62,17 @@ export function ComprarRapido({ produto, onFechar }: Props) {
     if (santos.length > 0 && !santo) {
       setSanto(santos.find((s) => s.fotoUrl || ehSantoPersonalizado(s)) ?? santos[0]);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  // Baixa em segundo plano as fotos de todos os santos (no tamanho desta folha):
+  // ao trocar de santo, a foto já está no aparelho e aparece na hora.
+  useEffect(() => {
+    const urls = santos
+      .map((s) => (s.fotoUrl ? urlImagem(s.fotoUrl, 'card') : undefined))
+      .filter((u): u is string => !!u)
+      .slice(0, 24);
+    if (urls.length > 0) Image.prefetch(urls, 'memory-disk').catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
@@ -107,7 +119,7 @@ export function ComprarRapido({ produto, onFechar }: Props) {
   if (!session) return null;
 
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onFechar}>
+    <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onFechar}>
       <Pressable style={styles.fundo} onPress={onFechar} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.folhaWrapper} pointerEvents="box-none">
         <SafeAreaView edges={['bottom']} style={styles.folha}>
@@ -120,11 +132,14 @@ export function ComprarRapido({ produto, onFechar }: Props) {
             </Pressable>
           </View>
 
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.conteudo}>
+          <ScrollView keyboardShouldPersistTaps="handled" style={styles.rolagem} contentContainerStyle={styles.conteudo}>
             <View style={styles.fotoContainer}>
               {foto ? (
                 <Image
                   source={{ uri: urlImagem(foto, 'card') }}
+                  // A miniatura do santo já está no aparelho: aparece na hora e a foto nítida entra por cima.
+                  placeholder={santo?.miniaturaUrl ? { uri: urlImagem(santo.miniaturaUrl, 'miniatura') } : undefined}
+                  placeholderContentFit="contain"
                   style={styles.foto}
                   contentFit="contain"
                   cachePolicy="memory-disk"
@@ -185,7 +200,8 @@ export function ComprarRapido({ produto, onFechar }: Props) {
             </View>
           </ScrollView>
 
-          <View ref={botaoRef} collapsable={false} style={styles.rodape}>
+          {/* Botão flutuante: só o azul, sem faixa branca atrás. */}
+          <View ref={botaoRef} collapsable={false} style={[styles.flutuante, { bottom: insets.bottom + Spacing.three }]}>
             <Button
               titulo={`Adicionar ao carrinho · ${quantidade} un.`}
               icone="cart"
@@ -206,8 +222,9 @@ const styles = StyleSheet.create({
   folha: { borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '88%', backgroundColor: '#ffffff' },
   cabecalho: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.three },
   tituloFolha: { fontSize: 16, color: BrandColors.fundoEscuro },
-  conteudo: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.three, gap: Spacing.two },
-  fotoContainer: { height: 200, backgroundColor: '#ffffff' },
+  rolagem: { flexShrink: 1 },
+  conteudo: { paddingHorizontal: Spacing.three, paddingBottom: 96, gap: Spacing.two },
+  fotoContainer: { height: 130, backgroundColor: '#ffffff' },
   foto: { width: '100%', height: '100%' },
   nome: { color: BrandColors.fundoEscuro },
   preco: { fontSize: 24, lineHeight: 30, color: BrandColors.fundoEscuro },
@@ -217,5 +234,16 @@ const styles = StyleSheet.create({
   santoSelecionado: { borderColor: BrandColors.fundoEscuro },
   santoFoto: { width: '100%', height: '100%' },
   santoSemFoto: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F1EB' },
-  rodape: { padding: Spacing.three },
+  flutuante: {
+    position: 'absolute',
+    left: Spacing.three,
+    right: Spacing.three,
+    borderRadius: 999,
+    backgroundColor: BrandColors.fundoEscuro,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+  },
 });

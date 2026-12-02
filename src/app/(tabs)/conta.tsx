@@ -11,6 +11,7 @@ import { SeletorVersaoApp } from '@/components/seletor-versao-app';
 import { ThemedText } from '@/components/themed-text';
 import { BrandColors, Spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/auth-context';
+import { pedirAvaliacaoDeTeste } from '@/lib/avaliacao-app';
 import { mascararCnpj, mascararTelefone } from '@/lib/mascaras';
 import { supabase } from '@/lib/supabase';
 
@@ -20,7 +21,7 @@ export default function ContaScreen() {
 
   if (!session) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <ThemedText type="title" style={styles.titulo}>
           Minha Conta
         </ThemedText>
@@ -55,7 +56,7 @@ export default function ContaScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <ThemedText type="title" style={styles.titulo}>
           Minha Conta
@@ -125,6 +126,12 @@ export default function ContaScreen() {
         {perfil?.tipo === 'admin' ? (
           <View style={styles.versaoApp}>
             <SeletorVersaoApp usuarioId={perfil.id} versao={perfil.versao_app} />
+          </View>
+        ) : null}
+
+        {perfil?.tipo === 'admin' ? (
+          <View style={styles.versaoApp}>
+            <Button titulo="Testar pedido de avaliação" variante="secundario" icone="star-outline" onPress={pedirAvaliacaoDeTeste} />
           </View>
         ) : null}
 

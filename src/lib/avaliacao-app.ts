@@ -38,6 +38,18 @@ export async function contarAberturaEDecidir(temPedido: boolean): Promise<boolea
   return true;
 }
 
+// Teste manual (botão na Conta do admin): abre o cartão sem gravar nada.
+const ouvintesTeste = new Set<() => void>();
+export function pedirAvaliacaoDeTeste() {
+  ouvintesTeste.forEach((f) => f());
+}
+export function aoPedirAvaliacaoDeTeste(f: () => void) {
+  ouvintesTeste.add(f);
+  return () => {
+    ouvintesTeste.delete(f);
+  };
+}
+
 export async function marcarPerguntado() {
   const estado = await ler();
   estado.ultimoPedido = Date.now();

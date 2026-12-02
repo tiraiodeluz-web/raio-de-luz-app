@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BarraAbas } from '@/components/barra-abas';
 import { Button } from '@/components/button';
@@ -14,6 +14,7 @@ import { SecaoCabecalho } from '@/components/secao-cabecalho';
 import { SeletorQuantidade } from '@/components/seletor-quantidade';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
+import { ALTURA_BARRA_ABAS } from '@/constants/barra-abas';
 import { BrandColors, Spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/auth-context';
 import { useAdicionarAoCarrinho } from '@/lib/carrinho';
@@ -35,6 +36,7 @@ export default function DetalheProdutoScreen() {
   const { mostrarToast } = useToast();
   const { voar, medirCentro } = useVoarCarrinho();
   const botaoRef = useRef<View>(null);
+  const insets = useSafeAreaInsets();
   const { data: favoritosIds } = useFavoritosIds();
   const alternarFavorito = useAlternarFavorito();
 
@@ -268,7 +270,8 @@ export default function DetalheProdutoScreen() {
         ) : null}
       </ScrollView>
 
-      <View ref={botaoRef} collapsable={false} style={styles.rodape}>
+      {/* Botão flutuante: só o azul, sem faixa branca atrás, logo acima da barra de abas. */}
+      <View ref={botaoRef} collapsable={false} style={[styles.rodape, { bottom: ALTURA_BARRA_ABAS + insets.bottom + Spacing.three }]}>
         <Button
           titulo="Adicionar ao carrinho"
           icone="cart"
@@ -286,7 +289,7 @@ const styles = StyleSheet.create({
   carregando: { marginTop: Spacing.five },
   espaco: { flex: 1 },
   compartilhar: { marginLeft: 'auto', padding: Spacing.half },
-  scroll: { paddingBottom: Spacing.six },
+  scroll: { paddingBottom: 110 },
   fotoContainer: { aspectRatio: 1, backgroundColor: '#ffffff' },
   foto: { width: '100%', height: '100%' },
   selo: {
@@ -312,5 +315,16 @@ const styles = StyleSheet.create({
   secaoRecomendados: { gap: Spacing.two, marginTop: Spacing.four },
   listaRecomendados: { paddingHorizontal: Spacing.three, gap: Spacing.three },
   cardRecomendado: { width: 162 },
-  rodape: { padding: Spacing.three },
+  rodape: {
+    position: 'absolute',
+    left: Spacing.three,
+    right: Spacing.three,
+    borderRadius: 999,
+    backgroundColor: BrandColors.fundoEscuro,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+  },
 });

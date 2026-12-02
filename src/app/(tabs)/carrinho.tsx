@@ -53,7 +53,7 @@ export default function CarrinhoScreen() {
 
   if (!session) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <ThemedText type="title" style={styles.titulo}>
           Carrinho
         </ThemedText>
@@ -71,7 +71,7 @@ export default function CarrinhoScreen() {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <ActivityIndicator style={styles.carregando} />
       </SafeAreaView>
     );
@@ -170,7 +170,7 @@ export default function CarrinhoScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <View style={styles.cabecalho}>
         <ThemedText style={styles.titulo}>Carrinho</ThemedText>
         {recursos20 && listaItens.length > 0 ? (

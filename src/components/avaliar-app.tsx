@@ -10,6 +10,7 @@ import { BrandColors, Spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/auth-context';
 import {
   abrirAvaliacaoNaLoja,
+  aoPedirAvaliacaoDeTeste,
   contarAberturaEDecidir,
   enviarAvaliacao,
   marcarConcluido,
@@ -29,6 +30,19 @@ export function AvaliarApp() {
   const [estrelas, setEstrelas] = useState(0);
   const [comentario, setComentario] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [teste, setTeste] = useState(false);
+
+  useEffect(
+    () =>
+      aoPedirAvaliacaoDeTeste(() => {
+        setTeste(true);
+        setEtapa('estrelas');
+        setEstrelas(0);
+        setComentario('');
+        setVisivel(true);
+      }),
+    [],
+  );
 
   const elegivel = !!session && perfil?.tipo === 'cliente' && perfil.cadastro_aprovado;
 
@@ -50,6 +64,7 @@ export function AvaliarApp() {
 
   async function agoraNao() {
     setVisivel(false);
+    if (teste) return setTeste(false);
     await marcarPerguntado();
   }
 
@@ -57,10 +72,12 @@ export function AvaliarApp() {
     setEstrelas(n);
     if (!session) return;
     if (n >= 4) {
-      await enviarAvaliacao(session.user.id, n);
-      await marcarConcluido();
+      if (!teste) {
+        await enviarAvaliacao(session.user.id, n);
+        await marcarConcluido();
+      }
       setEtapa('obrigado');
-      void abrirAvaliacaoNaLoja();
+      if (!teste) void abrirAvaliacaoNaLoja();
     } else {
       setEtapa('comentario');
     }
@@ -69,8 +86,10 @@ export function AvaliarApp() {
   async function enviarComentario() {
     if (!session) return;
     setEnviando(true);
-    await enviarAvaliacao(session.user.id, estrelas, comentario);
-    await marcarConcluido();
+    if (!teste) {
+      await enviarAvaliacao(session.user.id, estrelas, comentario);
+      await marcarConcluido();
+    }
     setEnviando(false);
     setEtapa('obrigado');
   }
@@ -78,7 +97,7 @@ export function AvaliarApp() {
   if (!visivel) return null;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={agoraNao}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={agoraNao}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fundo}>
         <View style={styles.cartao}>
           <Image source={require('../../assets/images/icon.png')} style={styles.icone} />
@@ -130,7 +149,13 @@ export function AvaliarApp() {
               <ThemedText themeColor="textSecondary" style={styles.texto}>
                 {estrelas >= 4 ? 'Sua avaliação ajuda muito a Raio de Luz.' : 'Recebemos o seu comentário e vamos trabalhar nisso.'}
               </ThemedText>
-              <Button titulo="Fechar" onPress={() => setVisivel(false)} />
+              <Button
+                titulo="Fechar"
+                onPress={() => {
+                  setVisivel(false);
+                  setTeste(false);
+                }}
+              />
             </>
           ) : null}
         </View>

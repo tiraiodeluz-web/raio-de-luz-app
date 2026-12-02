@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BannerCarrossel } from '@/components/banner-carrossel';
 import { CategoriaPill } from '@/components/categoria-pill';
 import { ComprarRapido } from '@/components/comprar-rapido';
+import { usePrefetchListas } from '@/lib/prefetch-listas';
 import { EstadoVazio } from '@/components/estado-vazio';
 import { KitCard } from '@/components/kit-card';
 import { ProdutoCard } from '@/components/produto-card';
@@ -26,6 +27,7 @@ import {
 } from '@/lib/produtos';
 
 export default function InicioScreen() {
+  usePrefetchListas();
   const banners = useBanners();
   const categorias = useCategorias(10);
   const destaque = useProdutosDestaque(10);

@@ -115,69 +115,76 @@ const TAMANHO_PAGINA: Record<FiltroProdutos['tipo'], number> = {
   busca: 20,
 };
 
+type PaginaProdutos = { itens: ProdutoResumo[]; total: number; proximaPagina: number | undefined };
+
+// Busca uma página de uma listagem. Fica fora do hook pra poder ser usada
+// também no pré-carregamento (catálogos/categorias abrem sem esperar).
+export async function buscarPaginaProdutos(filtro: FiltroProdutos, pageParam: number): Promise<PaginaProdutos> {
+  const tamanho = TAMANHO_PAGINA[filtro.tipo];
+  // Busca usa uma função à parte: prioriza sku exato/começa-com antes do
+  // nome, porque o cliente B2B decora o código do catálogo ("CH.032") e
+  // espera achar na hora — um ilike comum ordenado por nome não garante isso.
+  if (filtro.tipo === 'busca') {
+    const { data, error } = await supabase.rpc('produtos_busca', {
+      p_termo: filtro.termo.trim(),
+      p_offset: pageParam,
+      p_limite: tamanho,
+    });
+    if (error) throw error;
+    const linhas = data ?? [];
+    const itens = linhas.map(({ total: _total, ...resto }) => resto) as ProdutoResumo[];
+    const total = linhas[0]?.total ?? 0;
+    return {
+      itens,
+      total,
+      proximaPagina: itens.length === tamanho ? pageParam + tamanho : undefined,
+    };
+  }
+
+  let query = supabase
+    .from('produtos')
+    .select(COLUNAS_RESUMO, { count: 'exact' })
+    .eq('ativo', true)
+    .not('imagem_principal', 'is', null)
+    .range(pageParam, pageParam + tamanho - 1);
+
+  switch (filtro.tipo) {
+    case 'catalogo':
+      query = query.eq('catalogo_id', filtro.id);
+      if (filtro.categoriaId) query = query.eq('categoria_id', filtro.categoriaId);
+      query = query.order('nome', { ascending: true });
+      break;
+    case 'categoria':
+      query = query.eq('categoria_id', filtro.id);
+      if (filtro.catalogoId) query = query.eq('catalogo_id', filtro.catalogoId);
+      query = query.order('nome', { ascending: true });
+      break;
+    case 'destaque':
+      query = query.eq('destaque', true).order('preco_efetivo', { ascending: true });
+      break;
+    case 'mais-vendidos':
+      query = query.order('vendas', { ascending: false });
+      break;
+  }
+
+  const { data, error, count } = await query;
+  if (error) throw error;
+  const itens = (data ?? []) as ProdutoResumo[];
+  return {
+    itens,
+    total: count ?? 0,
+    proximaPagina: itens.length === tamanho ? pageParam + tamanho : undefined,
+  };
+}
+
+export const chaveListaProdutos = (filtro: FiltroProdutos) => ['produtos', 'lista', filtro] as const;
+
 // Listagens completas ("Ver mais"/"Ver todas"), paginadas.
 export function useProdutos(filtro: FiltroProdutos) {
-  const tamanho = TAMANHO_PAGINA[filtro.tipo];
-
   return useInfiniteQuery({
-    queryKey: ['produtos', 'lista', filtro],
+    queryKey: chaveListaProdutos(filtro),
     initialPageParam: 0,
-    queryFn: async ({ pageParam }) => {
-      // Busca usa uma função à parte: prioriza sku exato/começa-com antes do
-      // nome, porque o cliente B2B decora o código do catálogo ("CH.032") e
-      // espera achar na hora — um ilike comum ordenado por nome não garante isso.
-      if (filtro.tipo === 'busca') {
-        const { data, error } = await supabase.rpc('produtos_busca', {
-          p_termo: filtro.termo.trim(),
-          p_offset: pageParam,
-          p_limite: tamanho,
-        });
-        if (error) throw error;
-        const linhas = data ?? [];
-        const itens = linhas.map(({ total: _total, ...resto }) => resto) as ProdutoResumo[];
-        const total = linhas[0]?.total ?? 0;
-        return {
-          itens,
-          total,
-          proximaPagina: itens.length === tamanho ? pageParam + tamanho : undefined,
-        };
-      }
-
-      let query = supabase
-        .from('produtos')
-        .select(COLUNAS_RESUMO, { count: 'exact' })
-        .eq('ativo', true)
-        .not('imagem_principal', 'is', null)
-        .range(pageParam, pageParam + tamanho - 1);
-
-      switch (filtro.tipo) {
-        case 'catalogo':
-          query = query.eq('catalogo_id', filtro.id);
-          if (filtro.categoriaId) query = query.eq('categoria_id', filtro.categoriaId);
-          query = query.order('nome', { ascending: true });
-          break;
-        case 'categoria':
-          query = query.eq('categoria_id', filtro.id);
-          if (filtro.catalogoId) query = query.eq('catalogo_id', filtro.catalogoId);
-          query = query.order('nome', { ascending: true });
-          break;
-        case 'destaque':
-          query = query.eq('destaque', true).order('preco_efetivo', { ascending: true });
-          break;
-        case 'mais-vendidos':
-          query = query.order('vendas', { ascending: false });
-          break;
-      }
-
-      const { data, error, count } = await query;
-      if (error) throw error;
-      const itens = (data ?? []) as ProdutoResumo[];
-      return {
-        itens,
-        total: count ?? 0,
-        proximaPagina: itens.length === tamanho ? pageParam + tamanho : undefined,
-      };
-    },
+    queryFn: ({ pageParam }) => buscarPaginaProdutos(filtro, pageParam),
     getNextPageParam: (ultimaPagina) => ultimaPagina.proximaPagina,
     enabled: filtro.tipo !== 'busca' || filtro.termo.trim().length > 0,
   });
@@ -228,11 +235,15 @@ export async function buscarProdutoDetalhe(id: string): Promise<ProdutoDetalhe> 
   return { produto, santos };
 }
 
+export const opcoesDetalheProduto = (id: string) => ({
+  queryKey: ['produtos', 'detalhe', id] as const,
+  queryFn: () => buscarProdutoDetalhe(id),
+});
+
 export function useProdutoDetalhe(id: string | undefined) {
   return useQuery({
-    queryKey: ['produtos', 'detalhe', id],
+    ...opcoesDetalheProduto(id as string),
     enabled: !!id,
-    queryFn: () => buscarProdutoDetalhe(id as string),
   });
 }
 

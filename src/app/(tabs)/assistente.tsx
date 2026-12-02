@@ -67,7 +67,7 @@ export default function AssistenteScreen() {
 
   if (!session) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <CabecalhoVoltar titulo="RDL AI" semVoltar />
         <EstadoVazio icone="sparkles-outline" titulo="Faça login para usar o assistente" />
         <View style={styles.botaoEntrar}>
@@ -79,7 +79,7 @@ export default function AssistenteScreen() {
 
   if (!recursos20) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <CabecalhoVoltar titulo="RDL AI" semVoltar />
         <EstadoVazio icone="sparkles-outline" titulo="Disponível na versão 2.0 do app" />
       </SafeAreaView>
@@ -88,7 +88,7 @@ export default function AssistenteScreen() {
 
   if (perfil && !perfil.cadastro_aprovado && perfil.tipo !== 'admin') {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <CabecalhoVoltar titulo="RDL AI" semVoltar />
         <EstadoVazio
           icone="sparkles-outline"
@@ -110,7 +110,7 @@ export default function AssistenteScreen() {
       setSalvandoConsentimento(false);
     }
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <CabecalhoVoltar titulo="RDL AI" semVoltar />
         <ScrollView contentContainerStyle={styles.consentimento}>
           <Ionicons name="sparkles" size={40} color={BrandColors.dourado} />
@@ -215,7 +215,7 @@ export default function AssistenteScreen() {
   const podeEnviar = (!!texto.trim() || !!foto) && !enviar.isPending && !preparandoFoto;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <CabecalhoVoltar
         titulo="RDL AI"
         semVoltar

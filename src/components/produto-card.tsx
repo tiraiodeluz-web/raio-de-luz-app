@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { router } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/button";
@@ -13,7 +14,7 @@ import {
   percentualDesconto,
   precoExibido,
 } from "@/lib/formatacao";
-import type { ProdutoResumo } from "@/lib/produtos";
+import { opcoesDetalheProduto, type ProdutoResumo } from "@/lib/produtos";
 import { urlImagem } from "@/lib/imagem";
 
 type Props = {
@@ -23,6 +24,7 @@ type Props = {
 };
 
 export function ProdutoCard({ produto, mostrarComprar, onComprar }: Props) {
+  const queryClient = useQueryClient();
   const { session } = useAuth();
   const { data: favoritosIds } = useFavoritosIds();
   const alternarFavorito = useAlternarFavorito();
@@ -103,6 +105,8 @@ export function ProdutoCard({ produto, mostrarComprar, onComprar }: Props) {
             titulo="Comprar"
             icone="cart"
             arredondamento={Radii.cartao}
+            // Ao encostar no botão, já começa a buscar os santos: a folha abre com tudo pronto.
+            onPressIn={() => void queryClient.prefetchQuery({ ...opcoesDetalheProduto(produto.id), staleTime: 60_000 })}
             onPress={() => onComprar?.(produto)}
           />
         </View>
