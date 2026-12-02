@@ -1,6 +1,7 @@
 // Edge Function: admin-usuarios
 //
-// Usada só pelo painel web, por administradores. Duas ações:
+// Usada só pelo painel web, por administradores (e, só para ler e-mails dos
+// próprios clientes, por vendedoras). Ações:
 //   { acao: "criar", nome, email, senha, cnpj?, razao_social?, telefone?, cidade?, uf?, aprovar? }
 //       cria o acesso JÁ com e-mail confirmado (sem link de confirmação) e,
 //       por padrão, já aprovado.
@@ -55,7 +56,9 @@ Deno.serve(async (req) => {
   const { data: quem, error: erroQuem } = await doUsuario.auth.getUser(token);
   if (erroQuem || !quem.user) return json({ erro: "Sessão expirada. Entre de novo no painel." }, 401);
   const { data: perfilQuem } = await doUsuario.from("perfis").select("tipo").eq("id", quem.user.id).maybeSingle();
-  if (perfilQuem?.tipo !== "admin") return json({ erro: "Apenas administradores." }, 403);
+  const ehAdmin = perfilQuem?.tipo === "admin";
+  const ehVendedora = perfilQuem?.tipo === "vendedora";
+  if (!ehAdmin && !ehVendedora) return json({ erro: "Apenas administradores." }, 403);
 
   let corpo: Record<string, unknown>;
   try {
@@ -67,6 +70,32 @@ Deno.serve(async (req) => {
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  // Vendedora só pode consultar e-mails dos clientes que são dela.
+  if (!ehAdmin && corpo.acao !== "emails") return json({ erro: "Apenas administradores." }, 403);
+
+  // { acao: "criar_vendedora", nome, email, senha } -> acesso de vendedora, já confirmado.
+  if (corpo.acao === "criar_vendedora") {
+    const nome = texto(corpo.nome);
+    const email = texto(corpo.email)?.toLowerCase() ?? "";
+    const senha = typeof corpo.senha === "string" ? corpo.senha : "";
+    if (!nome) return json({ erro: "Informe o nome." }, 400);
+    if (!EMAIL.test(email)) return json({ erro: "E-mail inválido." }, 400);
+    if (senha.length < 6) return json({ erro: "A senha precisa ter ao menos 6 caracteres." }, 400);
+    const { data: criado, error } = await admin.auth.admin.createUser({
+      email,
+      password: senha,
+      email_confirm: true,
+      user_metadata: { nome },
+    });
+    if (error || !criado.user) {
+      const jaExiste = /already|registered|exists/i.test(error?.message ?? "");
+      return json({ erro: jaExiste ? "Já existe um acesso com esse e-mail." : (error?.message ?? "Não foi possível criar.") }, jaExiste ? 409 : 500);
+    }
+    const { error: erroTipo } = await admin.from("perfis").update({ tipo: "vendedora", cadastro_aprovado: true }).eq("id", criado.user.id);
+    if (erroTipo) return json({ erro: `Acesso criado, mas não consegui definir como vendedora: ${erroTipo.message}`, id: criado.user.id }, 500);
+    return json({ ok: true, id: criado.user.id });
+  }
 
   if (corpo.acao === "criar") {
     const nome = texto(corpo.nome);
@@ -115,7 +144,7 @@ Deno.serve(async (req) => {
     if (senha.length < 6) return json({ erro: "A senha precisa ter ao menos 6 caracteres." }, 400);
     const { data: alvo } = await admin.from("perfis").select("tipo").eq("id", id).maybeSingle();
     if (!alvo) return json({ erro: "Cliente não encontrado." }, 404);
-    if (alvo.tipo !== "cliente") return json({ erro: "Por aqui só dá para trocar a senha de clientes." }, 403);
+    if (alvo.tipo !== "cliente" && alvo.tipo !== "vendedora") return json({ erro: "Por aqui só dá para trocar a senha de clientes e vendedoras." }, 403);
     const { error } = await admin.auth.admin.updateUserById(id, { password: senha, email_confirm: true });
     if (error) return json({ erro: error.message }, 500);
     return json({ ok: true });
@@ -123,7 +152,12 @@ Deno.serve(async (req) => {
 
   // { acao: "emails", ids: [...] } -> { emails: { [id]: "email" } }
   if (corpo.acao === "emails") {
-    const ids = new Set((Array.isArray(corpo.ids) ? corpo.ids : []).filter((i): i is string => typeof i === "string").slice(0, 1000));
+    let ids = new Set((Array.isArray(corpo.ids) ? corpo.ids : []).filter((i): i is string => typeof i === "string").slice(0, 1000));
+    if (!ehAdmin) {
+      // Vendedora: só os clientes atribuídos a ela.
+      const { data: meus } = await admin.from("perfis").select("id").eq("vendedora_id", quem.user.id).in("id", [...ids]);
+      ids = new Set((meus ?? []).map((m: { id: string }) => m.id));
+    }
     const emails: Record<string, string> = {};
     for (let pagina = 1; pagina <= 10 && ids.size > Object.keys(emails).length; pagina++) {
       const { data, error } = await admin.auth.admin.listUsers({ page: pagina, perPage: 1000 });
@@ -143,7 +177,7 @@ Deno.serve(async (req) => {
     if (!EMAIL.test(email)) return json({ erro: "E-mail inválido." }, 400);
     const { data: alvo } = await admin.from("perfis").select("tipo").eq("id", id).maybeSingle();
     if (!alvo) return json({ erro: "Usuário não encontrado." }, 404);
-    if (alvo.tipo !== "cliente" && id !== quem.user.id) return json({ erro: "Não dá para trocar o e-mail de outro administrador." }, 403);
+    if (alvo.tipo !== "cliente" && alvo.tipo !== "vendedora" && id !== quem.user.id) return json({ erro: "Não dá para trocar o e-mail de outro administrador." }, 403);
     const { error } = await admin.auth.admin.updateUserById(id, { email, email_confirm: true });
     if (error) {
       const jaExiste = /already|registered|exists/i.test(error.message);

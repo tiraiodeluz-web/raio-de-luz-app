@@ -9,6 +9,7 @@ import { data } from '../lib/formato';
 import { useSessao } from '../lib/sessao';
 import { supabase } from '../lib/supabase';
 import { chamarAdminUsuarios, useEmails } from '../lib/usuarios';
+import { VendedorasEquipe } from './vendedoras-equipe';
 
 type Admin = { id: string; nome: string; razao_social: string | null; codigo: string | null; criado_em: string };
 
@@ -217,6 +218,8 @@ export function PaginaEquipe() {
             />
           )}
         </Cartao>
+        <VendedorasEquipe />
+
         <p className="texto-3 pequeno">Para dar acesso de administrador a alguém, abra o cliente em Clientes e ligue a opção "Acesso de administrador".</p>
       </div>
     </>

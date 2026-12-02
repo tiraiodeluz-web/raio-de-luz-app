@@ -14,7 +14,9 @@ export function Estrutura() {
 
   useEffect(() => setAberta(false), [local.pathname]);
 
-  const grupos: { titulo: string; itens: Item[] }[] = [
+  const ehVendedora = perfil?.tipo === 'vendedora';
+
+  const gruposAdmin: { titulo: string; itens: Item[] }[] = [
     { titulo: 'Visão geral', itens: [{ para: '/', rotulo: 'Início', icone: '🏠' }] },
     {
       titulo: 'Vendas',
@@ -46,10 +48,24 @@ export function Estrutura() {
         { para: '/relatorios', rotulo: 'Relatórios', icone: '📊' },
         { para: '/custo-ia', rotulo: 'Custo da IA', icone: '🤖' },
         { para: '/erros', rotulo: 'Erros do app', icone: '🐞' },
+        { para: '/avaliacoes', rotulo: 'Avaliações do app', icone: '⭐' },
       ],
     },
     { titulo: 'Conta', itens: [{ para: '/equipe', rotulo: 'Equipe e minha conta', icone: '🛡️' }] },
   ];
+
+  // Vendedora: só os clientes dela, os pedidos deles e os carrinhos abandonados.
+  const gruposVendedora: { titulo: string; itens: Item[] }[] = [
+    {
+      titulo: 'Minha carteira',
+      itens: [
+        { para: '/clientes', rotulo: 'Meus clientes', icone: '👥' },
+        { para: '/pedidos', rotulo: 'Pedidos', icone: '🧾' },
+        { para: '/carrinhos', rotulo: 'Carrinhos abandonados', icone: '🛒' },
+      ],
+    },
+  ];
+  const grupos = ehVendedora ? gruposVendedora : gruposAdmin;
 
   return (
     <div className="estrutura">
@@ -59,7 +75,7 @@ export function Estrutura() {
           <img src="./logo.png" alt="" />
           <div>
             <strong>Raio de Luz</strong>
-            <span>Painel administrativo</span>
+            <span>{ehVendedora ? 'Painel da vendedora' : 'Painel administrativo'}</span>
           </div>
         </div>
         <nav>

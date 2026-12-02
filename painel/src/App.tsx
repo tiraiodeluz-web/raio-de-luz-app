@@ -22,6 +22,7 @@ import { PaginaPontos } from './paginas/pontos';
 import { PaginaPedido } from './paginas/pedido';
 import { PaginaPedidos } from './paginas/pedidos';
 import { PaginaProduto } from './paginas/produto';
+import { PaginaAvaliacoes } from './paginas/avaliacoes';
 import { PaginaProdutos } from './paginas/produtos';
 import { PaginaRelatorios } from './paginas/relatorios';
 
@@ -32,7 +33,24 @@ export function App() {
   const { session, perfil, carregando } = useSessao();
 
   if (carregando) return <Carregando texto="Abrindo o painel..." />;
-  if (!session || perfil?.tipo !== 'admin') return <PaginaLogin />;
+  if (!session || (perfil?.tipo !== 'admin' && perfil?.tipo !== 'vendedora')) return <PaginaLogin />;
+
+  // Vendedora: só consulta os clientes dela (clientes, pedidos e carrinhos abandonados).
+  if (perfil.tipo === 'vendedora') {
+    return (
+      <Routes>
+        <Route element={<Estrutura />}>
+          <Route index element={<Navigate to="/clientes" replace />} />
+          <Route path="pedidos" element={<PaginaPedidos />} />
+          <Route path="pedidos/:id" element={<PaginaPedido />} />
+          <Route path="clientes" element={<PaginaClientes />} />
+          <Route path="clientes/:id" element={<PaginaCliente />} />
+          <Route path="carrinhos" element={<PaginaCarrinhos />} />
+          <Route path="*" element={<Navigate to="/clientes" replace />} />
+        </Route>
+      </Routes>
+    );
+  }
 
   return (
     <Routes>
@@ -66,6 +84,7 @@ export function App() {
         <Route path="relatorios" element={<PaginaRelatorios />} />
         <Route path="custo-ia" element={<PaginaCustoIa />} />
         <Route path="erros" element={<PaginaErros />} />
+        <Route path="avaliacoes" element={<PaginaAvaliacoes />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

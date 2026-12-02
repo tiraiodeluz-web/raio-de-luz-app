@@ -98,6 +98,13 @@ function GuardiaoDeRotas() {
     const grupo = segments[0];
     const tela = segments[1];
 
+    // Vendedora não compra: o app dela é só a área de consulta (/admin).
+    const ehVendedora = !!session && perfil?.tipo === 'vendedora';
+    if (ehVendedora && grupo !== 'admin' && tela !== 'redefinir-senha') {
+      router.replace('/admin');
+      return;
+    }
+
     const precisaAguardarAprovacao = !!session && perfil?.tipo === 'cliente' && !perfil.cadastro_aprovado;
     const precisaEscolherModo = !!session && perfil?.tipo === 'admin' && !modoAcesso;
     const liberadoParaComprar = !!session && !precisaAguardarAprovacao && !precisaEscolherModo;

@@ -4,12 +4,14 @@ import { useNavigate, useSearchParams } from 'react-router';
 
 import { useAvisar } from '../componentes/avisos';
 import { Tabela } from '../componentes/tabela';
-import { Abas, Botao, CabecalhoPagina, Campo, CaixaErro, Carregando, Cartao, Entrada, Modal, Vazio } from '../componentes/ui';
+import { Abas, Botao, CabecalhoPagina, Campo, CaixaErro, Carregando, Cartao, Entrada, Modal, Selecao, Vazio } from '../componentes/ui';
 import { baixarCsv } from '../lib/csv';
 import { estaOnline } from '../lib/dados';
 import { mensagemErro } from '../lib/erros';
 import { cnpj, data, lerNumero, linkWhatsApp, numero, reais, relativo, telefone } from '../lib/formato';
+import { useSessao } from '../lib/sessao';
 import { supabase } from '../lib/supabase';
+import { useVendedoras } from '../lib/vendedoras';
 import { chamarAdminUsuarios, useEmails } from '../lib/usuarios';
 
 type Aba = 'pendentes' | 'aprovados' | 'todos';
@@ -29,6 +31,7 @@ export type ClienteLinha = {
   limite_credito: number | null;
   versao_app: string;
   sistema: string | null;
+  vendedora_id: string | null;
   pedidos: number;
   total_gasto: number;
   ticket_medio: number;
@@ -43,7 +46,7 @@ export function useClientes() {
     queryFn: async () => {
       const [metricas, perfis] = await Promise.all([
         supabase.rpc('relatorio_clientes'),
-        supabase.from('perfis').select('id, cnpj, limite_credito, versao_app, sistema').eq('tipo', 'cliente'),
+        supabase.from('perfis').select('id, cnpj, limite_credito, versao_app, sistema, vendedora_id').eq('tipo', 'cliente'),
       ]);
       if (metricas.error) throw metricas.error;
       if (perfis.error) throw perfis.error;
@@ -64,6 +67,7 @@ export function useClientes() {
           limite_credito: extra.get(m.cliente_id)?.limite_credito ?? null,
           versao_app: extra.get(m.cliente_id)?.versao_app ?? '2.0',
           sistema: extra.get(m.cliente_id)?.sistema ?? null,
+          vendedora_id: extra.get(m.cliente_id)?.vendedora_id ?? null,
           pedidos: Number(m.pedidos),
           total_gasto: Number(m.total_gasto),
           ticket_medio: Number(m.ticket_medio),
@@ -110,6 +114,12 @@ export function PaginaClientes() {
   const [criando, setCriando] = useState(false);
   const consulta = useClientes();
   const navegar = useNavigate();
+  const { perfil } = useSessao();
+  // Vendedora só consulta os clientes dela: sem criar, aprovar nem ver a coluna de vendedora.
+  const somenteLeitura = perfil?.tipo === 'vendedora';
+  const vendedoras = useVendedoras().data ?? [];
+  const nomeVendedora = (id: string | null) => vendedoras.find((v) => v.id === id)?.nome ?? '';
+  const [filtroVendedora, setFiltroVendedora] = useState('');
 
   const todos = consulta.data ?? [];
   const emails = useEmails(todos.map((c) => c.id)).data ?? {};
@@ -125,17 +135,19 @@ export function PaginaClientes() {
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '');
   const linhas = useMemo(() => {
-    const base = aba === 'pendentes' ? pendentes : aba === 'aprovados' ? aprovados : todos;
+    let base = aba === 'pendentes' ? pendentes : aba === 'aprovados' ? aprovados : todos;
+    if (filtroVendedora === 'sem') base = base.filter((c) => !c.vendedora_id);
+    else if (filtroVendedora) base = base.filter((c) => c.vendedora_id === filtroVendedora);
     if (!termo) return base;
     return base.filter((c) =>
-      [c.nome, c.razao_social, c.cnpj, c.telefone, c.cidade, c.codigo, emails[c.id]]
+      [c.nome, c.razao_social, c.cnpj, c.telefone, c.cidade, c.codigo, emails[c.id], nomeVendedora(c.vendedora_id)]
         .join(' ')
         .toLowerCase()
         .normalize('NFD')
         .replace(/[̀-ͯ]/g, '')
         .includes(termo),
     );
-  }, [aba, pendentes, aprovados, todos, termo, emails]);
+  }, [aba, pendentes, aprovados, todos, termo, emails, filtroVendedora, vendedoras]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function exportar() {
     baixarCsv(
@@ -153,6 +165,7 @@ export function PaginaClientes() {
         { titulo: 'Cadastro', valor: (c) => data(c.cadastrado_em) },
         { titulo: 'Último acesso', valor: (c) => data(c.ultimo_acesso) },
         { titulo: 'S.O', valor: (c) => sistemas[c.id] },
+        { titulo: 'Vendedora', valor: (c) => nomeVendedora(c.vendedora_id) },
         { titulo: 'Pedidos', valor: (c) => c.pedidos },
         { titulo: 'Total comprado', valor: (c) => c.total_gasto },
         { titulo: 'Ticket médio', valor: (c) => c.ticket_medio },
@@ -167,12 +180,14 @@ export function PaginaClientes() {
     <>
       <CabecalhoPagina
         titulo="Clientes"
-        descricao="Aprove cadastros novos, veja quanto cada loja compra e fale com ela pelo WhatsApp."
+        descricao={somenteLeitura ? 'Seus clientes: veja quanto cada loja compra e fale com ela pelo WhatsApp.' : 'Aprove cadastros novos, veja quanto cada loja compra e fale com ela pelo WhatsApp.'}
         acoes={
           <>
-            <Botao variante="primario" onClick={() => setCriando(true)}>
-              + Novo cliente
-            </Botao>
+            {somenteLeitura ? null : (
+              <Botao variante="primario" onClick={() => setCriando(true)}>
+                + Novo cliente
+              </Botao>
+            )}
             <Botao onClick={exportar}>⬇ Exportar CSV</Botao>
           </>
         }
@@ -191,6 +206,20 @@ export function PaginaClientes() {
           <span>Buscar</span>
           <Entrada placeholder="Razão social, nome, e-mail, CNPJ, telefone, cidade ou código" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </label>
+        {somenteLeitura ? null : (
+          <label className="campo">
+            <span>Vendedora</span>
+            <Selecao value={filtroVendedora} onChange={(e) => setFiltroVendedora(e.target.value)}>
+              <option value="">Todas</option>
+              <option value="sem">Sem vendedora</option>
+              {vendedoras.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.nome}
+                </option>
+              ))}
+            </Selecao>
+          </label>
+        )}
       </div>
       <Cartao semCorpo>
         {consulta.isLoading ? (
@@ -230,6 +259,7 @@ export function PaginaClientes() {
               { chave: 'cadastro', titulo: 'Cadastro', ordenar: (c) => c.cadastrado_em, celula: (c) => data(c.cadastrado_em) },
               { chave: 'acesso', titulo: 'Último acesso', ordenar: (c) => c.ultimo_acesso, celula: (c) => <span className="sem-quebra">{estaOnline(c.ultimo_acesso) ? <strong style={{ color: 'var(--sucesso)' }}>online agora</strong> : relativo(c.ultimo_acesso)}</span> },
               { chave: 'so', titulo: 'S.O', ordenar: (c) => sistemas[c.id], celula: (c) => <span className="sem-quebra">{sistemas[c.id] ?? '—'}</span> },
+              ...(somenteLeitura ? [] : [{ chave: 'vendedora', titulo: 'Vendedora', ordenar: (c: ClienteLinha) => nomeVendedora(c.vendedora_id), celula: (c: ClienteLinha) => <span className="truncar">{nomeVendedora(c.vendedora_id) || '—'}</span> }]),
               { chave: 'pedidos', titulo: 'Pedidos', classe: 'num', ordenar: (c) => c.pedidos, celula: (c) => numero(c.pedidos) },
               { chave: 'total', titulo: 'Total comprado', classe: 'num', ordenar: (c) => c.total_gasto, celula: (c) => reais(c.total_gasto) },
               {
@@ -240,7 +270,7 @@ export function PaginaClientes() {
                   const wa = linkWhatsApp(c.telefone);
                   return (
                     <div className="linha" style={{ flexWrap: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
-                      {!c.aprovado ? (
+                      {!c.aprovado && !somenteLeitura ? (
                         <Botao pequeno variante="dourado" onClick={() => setAprovando(c)}>
                           Aprovar
                         </Botao>

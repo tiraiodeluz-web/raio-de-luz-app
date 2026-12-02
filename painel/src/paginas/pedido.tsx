@@ -9,6 +9,7 @@ import { Botao, CabecalhoPagina, Campo, CaixaErro, Carregando, Cartao, Entrada, 
 import { mensagemErro } from '../lib/erros';
 import { cnpj, dataHora, linkWhatsApp, numero, reais, telefone } from '../lib/formato';
 import { COR_STATUS, ORDEM_STATUS, ROTULO_STATUS, type StatusPedido } from '../lib/status';
+import { useSessao } from '../lib/sessao';
 import { supabase } from '../lib/supabase';
 
 type Snapshot = { nome?: string; razao_social?: string; cnpj?: string; telefone?: string; codigo?: string } | null;
@@ -39,6 +40,7 @@ export function PaginaPedido() {
   const { id } = useParams();
   const avisar = useAvisar();
   const queryClient = useQueryClient();
+  const somenteLeitura = useSessao().perfil?.tipo === 'vendedora';
 
   const consulta = useQuery({
     queryKey: ['pedido-painel', id],
@@ -198,6 +200,16 @@ export function PaginaPedido() {
         </div>
 
         <div className="pilha g">
+          {somenteLeitura ? (
+            <Cartao titulo="Situação">
+              <div className="pilha">
+                <div>
+                  <Etiqueta cor={COR_STATUS[p.status]}>{ROTULO_STATUS[p.status]}</Etiqueta>
+                </div>
+                {p.codigo_rastreio ? <span>Rastreio: {p.codigo_rastreio}</span> : null}
+              </div>
+            </Cartao>
+          ) : (
           <Cartao titulo="Situação">
             <div className="pilha">
               {proximo ? (
@@ -231,6 +243,7 @@ export function PaginaPedido() {
               ) : null}
             </div>
           </Cartao>
+          )}
 
           <Cartao titulo="Cliente" acoes={p.cliente_id ? <Link to={`/clientes/${p.cliente_id}`}>Ver cadastro →</Link> : null}>
             <div className="pilha" style={{ gap: 6 }}>

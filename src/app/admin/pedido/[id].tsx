@@ -10,6 +10,7 @@ import { CabecalhoVoltar } from '@/components/cabecalho-voltar';
 import { StatusPedidoBadge } from '@/components/status-pedido-badge';
 import { ThemedText } from '@/components/themed-text';
 import { BrandColors, Spacing } from '@/constants/theme';
+import { useAuth } from '@/lib/auth-context';
 import { proximoStatus, useAlterarStatusPedido, usePedidoAdminDetalhe } from '@/lib/admin';
 import { formatarReais } from '@/lib/formatacao';
 import { apenasDigitos } from '@/lib/mascaras';
@@ -27,6 +28,7 @@ export default function DetalhePedidoAdminScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, isLoading } = usePedidoAdminDetalhe(id);
   const alterarStatus = useAlterarStatusPedido();
+  const somenteLeitura = useAuth().perfil?.tipo === 'vendedora';
   const [gerandoPdf, setGerandoPdf] = useState(false);
 
   async function gerarPdf() {
@@ -143,7 +145,7 @@ export default function DetalhePedidoAdminScreen() {
         </View>
       </ScrollView>
 
-      {pedido.status !== 'cancelado' ? (
+      {pedido.status !== 'cancelado' && !somenteLeitura ? (
         <View style={styles.rodape}>
           {proximo ? (
             <Button

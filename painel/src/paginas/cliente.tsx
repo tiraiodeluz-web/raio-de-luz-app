@@ -9,8 +9,10 @@ import { estaOnline } from '../lib/dados';
 import { mensagemErro } from '../lib/erros';
 import { cnpj, data, dataHora, hoje, lerNumero, linkWhatsApp, numero, reais, relativo, somarDias, telefone } from '../lib/formato';
 import { COR_STATUS, ROTULO_STATUS, type StatusPedido } from '../lib/status';
+import { useSessao } from '../lib/sessao';
 import { supabase } from '../lib/supabase';
 import { chamarAdminUsuarios, useEmails } from '../lib/usuarios';
+import { useVendedoras } from '../lib/vendedoras';
 import { ModalAprovar } from './clientes';
 import { ConversasIa } from './conversas-ia';
 import type { TablesUpdate } from '@/types/database';
@@ -21,6 +23,9 @@ export function PaginaCliente() {
   const avisar = useAvisar();
   const queryClient = useQueryClient();
   const [aprovando, setAprovando] = useState(false);
+  // Vendedora só consulta os clientes dela: sem aprovar nem editar nada.
+  const somenteLeitura = useSessao().perfil?.tipo === 'vendedora';
+  const vendedoras = useVendedoras().data ?? [];
 
   const consulta = useQuery({
     queryKey: ['cliente-painel', id],
@@ -122,7 +127,7 @@ export function PaginaCliente() {
         }
         acoes={
           <>
-            {!perfil.cadastro_aprovado ? (
+            {!perfil.cadastro_aprovado && !somenteLeitura ? (
               <Botao variante="dourado" onClick={() => setAprovando(true)}>
                 Aprovar cadastro
               </Botao>
@@ -250,8 +255,21 @@ export function PaginaCliente() {
               </div>
             </Cartao>
 
+            {somenteLeitura ? null : (
             <Cartao titulo="Configurações">
               <div className="pilha">
+                <Campo rotulo="Vendedora responsável" ajuda="A vendedora só enxerga os clientes atribuídos a ela.">
+                  <Selecao
+                    value={perfil.vendedora_id ?? ''}
+                    onChange={(e) => salvar({ vendedora_id: e.target.value || null }, e.target.value ? 'Vendedora atribuída' : 'Vendedora removida')}>
+                    <option value="">Sem vendedora</option>
+                    {vendedoras.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.nome}
+                      </option>
+                    ))}
+                  </Selecao>
+                </Campo>
                 <Campo rotulo="Nome do contato" ajuda="É o nome que aparece no painel e nas mensagens do app.">
                   <Entrada value={nome} onChange={(e) => setNome(e.target.value)} />
                 </Campo>
@@ -417,6 +435,7 @@ export function PaginaCliente() {
                 ) : null}
               </div>
             </Cartao>
+            )}
 
             <Cartao titulo="Endereços">
               {enderecos.length === 0 ? (

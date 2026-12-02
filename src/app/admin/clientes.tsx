@@ -11,6 +11,7 @@ import { EstadoVazio } from '@/components/estado-vazio';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { BrandColors, Radii, Spacing } from '@/constants/theme';
+import { useAuth } from '@/lib/auth-context';
 import { clienteOnline, useAprovarCliente, useClientesAdmin, useTotaisClientes, type ClienteAdmin } from '@/lib/admin';
 import { formatarReais } from '@/lib/formatacao';
 import { apenasDigitos, mascararTelefone } from '@/lib/mascaras';
@@ -19,6 +20,7 @@ import { supabase } from '@/lib/supabase';
 const FORMATADOR_DATA = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export default function ClientesAdminScreen() {
+  const somenteLeitura = useAuth().perfil?.tipo === 'vendedora';
   // Deep link do push "novo cadastro" abre direto na aba Aprovar (?aba=aprovar).
   const { aba: abaParam } = useLocalSearchParams<{ aba?: string }>();
   const [aba, setAba] = useState<'aprovados' | 'aprovar'>(abaParam === 'aprovar' ? 'aprovar' : 'aprovados');
@@ -55,10 +57,12 @@ export default function ClientesAdminScreen() {
         </View>
       </View>
 
+      {somenteLeitura ? null : (
       <View style={styles.segmentado}>
         <SegmentoBotao titulo="Aprovados" ativo={aba === 'aprovados'} onPress={() => setAba('aprovados')} />
         <SegmentoBotao titulo="Aprovar" ativo={aba === 'aprovar'} onPress={() => setAba('aprovar')} />
       </View>
+      )}
 
       {clientes.isLoading ? (
         <ActivityIndicator style={styles.carregando} />

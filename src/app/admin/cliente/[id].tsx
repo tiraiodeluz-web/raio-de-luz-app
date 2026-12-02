@@ -11,6 +11,7 @@ import { StatusPedidoBadge } from '@/components/status-pedido-badge';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { useAuth } from '@/lib/auth-context';
 import { useAlterarLimiteCredito, useClienteAdmin, usePedidosDoCliente } from '@/lib/admin';
 import { formatarReais } from '@/lib/formatacao';
 
@@ -21,6 +22,8 @@ export default function PedidosDoClienteScreen() {
   const { data: cliente } = useClienteAdmin(id);
   const { data: pedidos, isLoading } = usePedidosDoCliente(id);
   const alterarLimite = useAlterarLimiteCredito();
+  const { perfil } = useAuth();
+  const somenteLeitura = perfil?.tipo === 'vendedora';
 
   const [limite, setLimite] = useState('');
 
@@ -36,6 +39,7 @@ export default function PedidosDoClienteScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <CabecalhoVoltar titulo={cliente?.razao_social || cliente?.nome || 'Pedidos do cliente'} />
+      {somenteLeitura ? null : (
       <View style={styles.secaoLimite}>
         <TextField
           rotulo="Limite de crédito"
@@ -47,6 +51,7 @@ export default function PedidosDoClienteScreen() {
         <Button titulo="Salvar limite" onPress={salvarLimite} carregando={alterarLimite.isPending} />
         {cliente ? <SeletorVersaoApp usuarioId={cliente.id} versao={cliente.versao_app} /> : null}
       </View>
+      )}
       {isLoading ? (
         <ActivityIndicator style={styles.carregando} />
       ) : (

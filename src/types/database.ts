@@ -1007,6 +1007,7 @@ export type Database = {
           uf: string | null
           ultimo_acesso: string | null
           ultimo_produto_carrinho: string | null
+          vendedora_id: string | null
           versao_app: string
           sistema: string | null
         }
@@ -1033,6 +1034,7 @@ export type Database = {
           uf?: string | null
           ultimo_acesso?: string | null
           ultimo_produto_carrinho?: string | null
+          vendedora_id?: string | null
           versao_app?: string
           sistema?: string | null
         }
@@ -1059,6 +1061,7 @@ export type Database = {
           uf?: string | null
           ultimo_acesso?: string | null
           ultimo_produto_carrinho?: string | null
+          vendedora_id?: string | null
           versao_app?: string
           sistema?: string | null
         }
@@ -1680,7 +1683,7 @@ export type Database = {
         | "enviado"
         | "entregue"
         | "cancelado"
-      tipo_usuario: "admin" | "cliente"
+      tipo_usuario: "admin" | "cliente" | "vendedora"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1817,7 +1820,7 @@ export const Constants = {
         "entregue",
         "cancelado",
       ],
-      tipo_usuario: ["admin", "cliente"],
+      tipo_usuario: ["admin", "cliente", "vendedora"],
     },
   },
 } as const

@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 import { supabase } from './supabase';
 
-type Perfil = { id: string; nome: string; razao_social: string | null; tipo: 'admin' | 'cliente' };
+type Perfil = { id: string; nome: string; razao_social: string | null; tipo: 'admin' | 'cliente' | 'vendedora' };
 
 type Sessao = {
   session: Session | null;

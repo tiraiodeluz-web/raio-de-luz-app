@@ -13,21 +13,23 @@ type Props = {
   onFechar: () => void;
 };
 
-const ITENS: { titulo: string; icone: keyof typeof Ionicons.glyphMap; href: Href }[] = [
+// somenteAdmin: a vendedora (só consulta os clientes dela) não vê esses itens.
+const ITENS: { titulo: string; icone: keyof typeof Ionicons.glyphMap; href: Href; somenteAdmin?: boolean }[] = [
   { titulo: 'Métricas', icone: 'stats-chart-outline', href: '/admin' },
   { titulo: 'Pedidos', icone: 'receipt-outline', href: '/admin/pedidos' },
   { titulo: 'Clientes', icone: 'people-outline', href: '/admin/clientes' },
-  { titulo: 'Kits', icone: 'gift-outline', href: '/admin/kits' },
+  { titulo: 'Kits', icone: 'gift-outline', href: '/admin/kits', somenteAdmin: true },
   { titulo: 'Carrinhos abandonados', icone: 'cart-outline', href: '/admin/carrinhos-abandonados' },
-  { titulo: 'Enviar notificação', icone: 'megaphone-outline', href: '/admin/notificacao' },
-  { titulo: 'Eventos de push', icone: 'notifications-outline', href: '/admin/eventos-push' },
-  { titulo: 'Erros do app', icone: 'bug-outline', href: '/admin/erros' },
+  { titulo: 'Enviar notificação', icone: 'megaphone-outline', href: '/admin/notificacao', somenteAdmin: true },
+  { titulo: 'Eventos de push', icone: 'notifications-outline', href: '/admin/eventos-push', somenteAdmin: true },
+  { titulo: 'Erros do app', icone: 'bug-outline', href: '/admin/erros', somenteAdmin: true },
 ];
 
 // Menu lateral (sheet) do admin — Métricas, Pedidos, Clientes, Carrinhos
 // abandonados, Enviar notificação, Ver como usuário e Sair.
 export function AdminMenu({ visivel, onFechar }: Props) {
-  const { sair } = useAuth();
+  const { sair, perfil } = useAuth();
+  const ehVendedora = perfil?.tipo === 'vendedora';
   const pathname = usePathname();
 
   function irPara(href: Href) {
@@ -41,9 +43,9 @@ export function AdminMenu({ visivel, onFechar }: Props) {
       <SafeAreaView style={styles.painel}>
         <View style={styles.conteudo}>
           <ThemedText type="title" style={styles.titulo}>
-            Administração
+            {ehVendedora ? 'Minha carteira' : 'Administração'}
           </ThemedText>
-          {ITENS.map((item) => {
+          {ITENS.filter((item) => !(ehVendedora && item.somenteAdmin)).map((item) => {
             const ativo = pathname === item.href;
             return (
               <Pressable key={item.titulo} style={[styles.item, ativo && styles.itemAtivo]} onPress={() => irPara(item.href)}>
@@ -55,15 +57,17 @@ export function AdminMenu({ visivel, onFechar }: Props) {
 
           <View style={styles.separador} />
 
-          <Pressable
-            style={styles.item}
-            onPress={() => {
-              onFechar();
-              router.replace('/(tabs)');
-            }}>
-            <Ionicons name="person-outline" size={20} color={BrandColors.fundoEscuro} />
-            <ThemedText style={styles.itemTexto}>Ver como usuário</ThemedText>
-          </Pressable>
+          {ehVendedora ? null : (
+            <Pressable
+              style={styles.item}
+              onPress={() => {
+                onFechar();
+                router.replace('/(tabs)');
+              }}>
+              <Ionicons name="person-outline" size={20} color={BrandColors.fundoEscuro} />
+              <ThemedText style={styles.itemTexto}>Ver como usuário</ThemedText>
+            </Pressable>
+          )}
           <Pressable
             style={styles.item}
             onPress={() => {
