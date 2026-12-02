@@ -1,6 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
+import NetInfo from '@react-native-community/netinfo';
+import { Image } from 'expo-image';
 import { useEffect } from 'react';
 
+import { urlImagem } from '@/lib/imagem';
 import { buscarPaginaProdutos, chaveListaProdutos, useCatalogos, useCategorias, type FiltroProdutos } from '@/lib/produtos';
 
 const UM_MINUTO = 60_000;
@@ -16,17 +19,26 @@ export function usePrefetchListas() {
   useEffect(() => {
     if (!catalogos && !categorias) return;
     let cancelado = false;
+    const porCategoria = (c: { id: string }): FiltroProdutos => ({ tipo: 'categoria', id: c.id, catalogoId: null });
+    const porCatalogo = (c: { id: string }): FiltroProdutos => ({ tipo: 'catalogo', id: c.id, categoriaId: null });
+    // As categorias da Home (as 10 primeiras) e os catálogos são os mais abertos: vão na frente.
     const filtros: FiltroProdutos[] = [
-      ...(catalogos ?? []).slice(0, 30).map((c): FiltroProdutos => ({ tipo: 'catalogo', id: c.id, categoriaId: null })),
-      ...(categorias ?? []).slice(0, 30).map((c): FiltroProdutos => ({ tipo: 'categoria', id: c.id, catalogoId: null })),
+      ...(categorias ?? []).slice(0, 10).map(porCategoria),
+      ...(catalogos ?? []).slice(0, 30).map(porCatalogo),
+      ...(categorias ?? []).slice(10, 30).map(porCategoria),
     ];
 
     // Espera a tela principal terminar de carregar e vai de 2 em 2, sem competir com ela.
     const timer = setTimeout(async () => {
-      for (let i = 0; i < filtros.length && !cancelado; i += 2) {
+      // As fotos das primeiras linhas de cada lista também são baixadas (~12 KB cada),
+      // menos em conexão paga/limitada: é a foto que fazia a 1ª abertura parecer lenta.
+      const rede = await NetInfo.fetch().catch(() => null);
+      const baixarFotos = !(rede?.details as { isConnectionExpensive?: boolean } | null | undefined)?.isConnectionExpensive;
+
+      for (let i = 0; i < filtros.length && !cancelado; i += 3) {
         await Promise.all(
-          filtros.slice(i, i + 2).map((filtro) =>
-            queryClient
+          filtros.slice(i, i + 3).map(async (filtro) => {
+            await queryClient
               .prefetchInfiniteQuery({
                 queryKey: chaveListaProdutos(filtro),
                 initialPageParam: 0,
@@ -35,11 +47,18 @@ export function usePrefetchListas() {
                 pages: 1,
                 staleTime: UM_MINUTO * 10,
               })
-              .catch(() => {}),
-          ),
+              .catch(() => {});
+            if (!baixarFotos || cancelado) return;
+            const pagina = queryClient.getQueryData<{ pages: { itens: { imagem_principal: string | null }[] }[] }>(chaveListaProdutos(filtro));
+            const urls = (pagina?.pages[0]?.itens ?? [])
+              .slice(0, 8)
+              .map((p) => urlImagem(p.imagem_principal, 'card'))
+              .filter((u): u is string => !!u);
+            if (urls.length > 0) await Image.prefetch(urls, 'memory-disk').catch(() => {});
+          }),
         );
       }
-    }, 2500);
+    }, 1200);
 
     return () => {
       cancelado = true;

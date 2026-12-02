@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { SeletorQuantidade } from '@/components/seletor-quantidade';
@@ -39,7 +39,6 @@ export function ComprarRapido({ produto, onFechar }: Props) {
   const { mostrarToast } = useToast();
   const { voar, medirCentro } = useVoarCarrinho();
   const botaoRef = useRef<View>(null);
-  const insets = useSafeAreaInsets();
 
   const [quantidade, setQuantidade] = useState(produto.embalagem || 1);
   const [santo, setSanto] = useState<SantoDoProduto | null>(null);
@@ -198,18 +197,19 @@ export function ComprarRapido({ produto, onFechar }: Props) {
               <ThemedText type="smallBold">Quantidade</ThemedText>
               <SeletorQuantidade quantidade={quantidade} embalagem={produto.embalagem || 1} onAlterar={setQuantidade} />
             </View>
+
+            {/* Botão logo abaixo da quantidade: só o azul, com sombra, sem faixa branca. */}
+            <View ref={botaoRef} collapsable={false} style={styles.botaoAdicionar}>
+              <Button
+                titulo={`Adicionar ao carrinho · ${quantidade} un.`}
+                icone="cart"
+                onPress={aoAdicionar}
+                carregando={adicionar.isPending}
+                disabled={!data}
+              />
+            </View>
           </ScrollView>
 
-          {/* Botão flutuante: só o azul, sem faixa branca atrás. */}
-          <View ref={botaoRef} collapsable={false} style={[styles.flutuante, { bottom: insets.bottom + Spacing.three }]}>
-            <Button
-              titulo={`Adicionar ao carrinho · ${quantidade} un.`}
-              icone="cart"
-              onPress={aoAdicionar}
-              carregando={adicionar.isPending}
-              disabled={!data}
-            />
-          </View>
         </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>
@@ -223,7 +223,7 @@ const styles = StyleSheet.create({
   cabecalho: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.three },
   tituloFolha: { fontSize: 16, color: BrandColors.fundoEscuro },
   rolagem: { flexShrink: 1 },
-  conteudo: { paddingHorizontal: Spacing.three, paddingBottom: 96, gap: Spacing.two },
+  conteudo: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.four, gap: Spacing.two },
   fotoContainer: { height: 130, backgroundColor: '#ffffff' },
   foto: { width: '100%', height: '100%' },
   nome: { color: BrandColors.fundoEscuro },
@@ -234,10 +234,8 @@ const styles = StyleSheet.create({
   santoSelecionado: { borderColor: BrandColors.fundoEscuro },
   santoFoto: { width: '100%', height: '100%' },
   santoSemFoto: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F1EB' },
-  flutuante: {
-    position: 'absolute',
-    left: Spacing.three,
-    right: Spacing.three,
+  botaoAdicionar: {
+    marginTop: Spacing.two,
     borderRadius: 999,
     backgroundColor: BrandColors.fundoEscuro,
     elevation: 8,
