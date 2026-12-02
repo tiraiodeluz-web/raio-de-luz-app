@@ -2,8 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { SeletorQuantidade } from '@/components/seletor-quantidade';
@@ -39,6 +39,19 @@ export function ComprarRapido({ produto, onFechar }: Props) {
   const { mostrarToast } = useToast();
   const { voar, medirCentro } = useVoarCarrinho();
   const botaoRef = useRef<View>(null);
+  const insets = useSafeAreaInsets();
+  const [tecladoAltura, setTecladoAltura] = useState(0);
+
+  // Só o campo de personalização abre o teclado: a folha sobe junto com ele.
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const mostrar = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setTecladoAltura(e.endCoordinates.height));
+    const esconder = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setTecladoAltura(0));
+    return () => {
+      mostrar.remove();
+      esconder.remove();
+    };
+  }, []);
 
   const [quantidade, setQuantidade] = useState(produto.embalagem || 1);
   const [santo, setSanto] = useState<SantoDoProduto | null>(null);
@@ -119,9 +132,11 @@ export function ComprarRapido({ produto, onFechar }: Props) {
 
   return (
     <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onFechar}>
-      <Pressable style={styles.fundo} onPress={onFechar} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.folhaWrapper} pointerEvents="box-none">
-        <SafeAreaView edges={['bottom']} style={styles.folha}>
+      {/* Folha simples presa na borda de baixo: o espaço do indicador do iPhone / botões do
+          Android vira margem branca DENTRO dela, e a folha sobe junto com o teclado. */}
+      <View style={styles.raiz}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onFechar} accessibilityLabel="Fechar" />
+        <View style={[styles.folha, { paddingBottom: tecladoAltura > 0 ? 0 : insets.bottom, marginBottom: tecladoAltura }]}>
           <View style={styles.cabecalho}>
             <ThemedText type="smallBold" style={styles.tituloFolha}>
               Escolha os detalhes
@@ -210,15 +225,14 @@ export function ComprarRapido({ produto, onFechar }: Props) {
             </View>
           </ScrollView>
 
-        </SafeAreaView>
-      </KeyboardAvoidingView>
+        </View>
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  fundo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
-  folhaWrapper: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  raiz: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   folha: { borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '88%', backgroundColor: '#ffffff' },
   cabecalho: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.three },
   tituloFolha: { fontSize: 16, color: BrandColors.fundoEscuro },
