@@ -12,6 +12,7 @@ import { textoAdicionado } from '@/components/comprar-rapido';
 import { ProdutoCard } from '@/components/produto-card';
 import { SecaoCabecalho } from '@/components/secao-cabecalho';
 import { SeletorQuantidade } from '@/components/seletor-quantidade';
+import { SeletorVariacao } from '@/components/seletor-variacao';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ALTURA_BARRA_ABAS } from '@/constants/barra-abas';
@@ -21,7 +22,7 @@ import { useAdicionarAoCarrinho } from '@/lib/carrinho';
 import { compartilharProduto } from '@/lib/compartilhar';
 import { useAlternarFavorito, useFavoritosIds } from '@/lib/favoritos';
 import { formatarReais, percentualDesconto, precoExibido } from '@/lib/formatacao';
-import { ehSantoPersonalizado, useProdutoDetalhe, useProdutosRecomendados, useRegistrarVisualizacao, type SantoDoProduto } from '@/lib/produtos';
+import { ehSantoPersonalizado, useProdutoDetalhe, useProdutosRecomendados, useRegistrarVisualizacao, type SantoDoProduto, type VariacaoProduto } from '@/lib/produtos';
 import { useToast } from '@/lib/toast-context';
 import { useVoarCarrinho } from '@/lib/voar-carrinho';
 import { useRecursos20 } from '@/lib/versao-app';
@@ -44,13 +45,17 @@ export default function DetalheProdutoScreen() {
   const recomendados = useProdutosRecomendados(recursos20 ? id : undefined);
 
   const [santoEscolhido, setSantoEscolhido] = useState<SantoDoProduto | null>(null);
+  const [variacaoEscolhida, setVariacaoEscolhida] = useState<VariacaoProduto | null>(null);
   const [quantidade, setQuantidade] = useState(1);
   const [textoPersonalizacao, setTextoPersonalizacao] = useState('');
   const [erroPersonalizacao, setErroPersonalizacao] = useState(false);
 
   useEffect(() => {
     if (data) {
-      setQuantidade(data.produto.embalagem);
+      // Produto com variações abre na primeira (a mais barata) e o mínimo é o dela.
+      const primeira = data.variacoes[0] ?? null;
+      setVariacaoEscolhida(primeira);
+      setQuantidade(primeira?.embalagem ?? data.produto.embalagem);
       // Prioriza um santo com foto pra já abrir com a miniatura selecionada
       // visível; sem nenhuma foto, cai pro primeiro da lista mesmo.
       const padrao = data.santos.find((santo) => santo.fotoUrl || ehSantoPersonalizado(santo)) ?? data.santos[0] ?? null;
@@ -88,12 +93,15 @@ export default function DetalheProdutoScreen() {
     );
   }
 
-  const { produto, santos } = data;
+  const { produto, santos, variacoes } = data;
+  const embalagem = variacaoEscolhida?.embalagem ?? produto.embalagem;
+  const precoCheio = variacaoEscolhida?.preco ?? produto.preco;
+  const precoPromocional = variacaoEscolhida ? variacaoEscolhida.preco_promocional : produto.preco_promocional;
   const precisaEscolherSanto = produto.personalizavel && santos.length > 0;
   const precisaPersonalizar = ehSantoPersonalizado(santoEscolhido);
-  const foto = (precisaEscolherSanto && santoEscolhido?.fotoUrl) || produto.imagem_principal;
-  const preco = precoExibido(produto.preco, produto.preco_promocional);
-  const desconto = percentualDesconto(produto.preco, produto.preco_promocional);
+  const foto = (precisaEscolherSanto && santoEscolhido?.fotoUrl) || variacaoEscolhida?.imagem_url || produto.imagem_principal;
+  const preco = precoExibido(precoCheio, precoPromocional);
+  const desconto = percentualDesconto(precoCheio, precoPromocional);
 
   async function adicionarAoCarrinho() {
     // Regra 17 (bug corrigido): sem login, manda para o Login como no resto do app.
@@ -112,15 +120,17 @@ export default function DetalheProdutoScreen() {
         quantidade,
         santoId: santoEscolhido?.id ?? null,
         santoNome: santoEscolhido?.nome ?? null,
+        variacaoId: variacaoEscolhida?.id ?? null,
+        variacaoRotulo: variacaoEscolhida?.rotulo ?? null,
         fotoUrl: foto,
         personalizacao: precisaPersonalizar ? textoPersonalizacao.trim() : null,
         produtoSnapshot: {
           nome: produto.nome,
           sku: produto.sku,
-          preco: produto.preco,
-          preco_promocional: produto.preco_promocional,
+          preco: precoCheio,
+          preco_promocional: precoPromocional,
           imagem_principal: produto.imagem_principal,
-          embalagem: produto.embalagem,
+          embalagem,
         },
       },
       {
@@ -204,12 +214,12 @@ export default function DetalheProdutoScreen() {
               <Ionicons name={favoritado ? 'heart' : 'heart-outline'} size={26} color={favoritado ? '#D64545' : BrandColors.fundoEscuro} />
             </Pressable>
           </View>
-          <ThemedText themeColor="textSecondary">Embalagem: {produto.embalagem}</ThemedText>
+          <ThemedText themeColor="textSecondary">Embalagem: {embalagem}</ThemedText>
 
           <View style={styles.precos}>
             {desconto > 0 ? (
               <ThemedText themeColor="textSecondary" style={styles.precoRiscado}>
-                {formatarReais(produto.preco)}
+                {formatarReais(precoCheio)}
               </ThemedText>
             ) : null}
             <ThemedText type="title" style={styles.precoAtual}>
@@ -224,6 +234,15 @@ export default function DetalheProdutoScreen() {
               </ThemedText>
             </View>
           ) : null}
+
+          <SeletorVariacao
+            variacoes={variacoes}
+            selecionada={variacaoEscolhida}
+            onSelecionar={(v) => {
+              setVariacaoEscolhida(v);
+              setQuantidade(v.embalagem);
+            }}
+          />
 
           {precisaEscolherSanto ? (
             <ThemedText themeColor="textSecondary">Santo: {santoEscolhido?.nome ?? '—'}</ThemedText>
@@ -245,7 +264,7 @@ export default function DetalheProdutoScreen() {
 
           <View style={styles.secaoQuantidade}>
             <ThemedText type="smallBold">Quantidade</ThemedText>
-            <SeletorQuantidade quantidade={quantidade} embalagem={produto.embalagem} onAlterar={setQuantidade} />
+            <SeletorQuantidade quantidade={quantidade} embalagem={embalagem} onAlterar={setQuantidade} />
           </View>
 
           {produto.descricao ? <ThemedText themeColor="textSecondary">{produto.descricao}</ThemedText> : null}

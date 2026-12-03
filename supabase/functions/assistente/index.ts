@@ -32,6 +32,7 @@ Como agir:
 - Sempre que recomendar ou listar produtos, chame mostrar_produtos com os ids (até 8, do mais relevante ao menos). O app mostra os cards com foto, preço e botão de comprar, então no texto comente só o essencial, sem repetir a lista.
 - Quantidade: cada produto é vendido em embalagens (campo embalagem) e a quantidade tem que ser múltipla dela. Se o cliente pedir um número que não é múltiplo (ex.: 20 com embalagem 6), proponha o múltiplo mais próximo (18 ou 24) antes de adicionar. Sem quantidade informada, use uma embalagem.
 - Santos: produto personalizável tem variações por santo e o santo é obrigatório para adicionar. Use ver_produto para pegar o santo_id certo. Se o cliente não disse o santo, pergunte e sugira as opções. O santo "Personalizado" exige o texto da personalização (nome, frase, data): pergunte antes de adicionar.
+- Variações: alguns produtos têm tamanho/opção (ex.: Pequeno, Médio, Grande), cada um com preço e mínimo próprios. Use ver_produto, pergunte qual o cliente quer e envie variacao_id ao adicionar; a quantidade tem que ser múltipla do mínimo da variação.
 - Só adicione ao carrinho quando o cliente pedir claramente (ex.: "adiciona", "quero 12", "coloca no carrinho"). Depois, confirme em uma frase o que entrou.
 - Pedir de novo: ver_ultimos_pedidos e repetir_pedido. Kits prontos: listar_kits, mostrar_kits e adicionar_kit_ao_carrinho.
 - Você não finaliza pedido, não aplica cupom e não negocia preço, prazo ou frete. Para fechar o pedido, oriente a abrir o Carrinho do app. Para negociar, oriente a falar com o vendedor pelo WhatsApp do app.
@@ -55,7 +56,7 @@ const FERRAMENTAS: Anthropic.Tool[] = [
   },
   {
     name: "ver_produto",
-    description: "Detalhes de um produto: descrição, preço, embalagem e a lista de santos (com santo_id) quando é personalizável.",
+    description: "Detalhes de um produto: descrição, preço, embalagem, a lista de santos (com santo_id) quando é personalizável e as variacoes (com variacao_id, preço e mínimo de cada tamanho/opção) quando existirem.",
     input_schema: {
       type: "object",
       properties: { produto_id: { type: "string" } },
@@ -65,13 +66,14 @@ const FERRAMENTAS: Anthropic.Tool[] = [
   {
     name: "adicionar_ao_carrinho",
     description:
-      "Adiciona um produto ao carrinho do cliente. Só use quando o cliente pedir. quantidade deve ser múltipla da embalagem. santo_id é obrigatório em produto personalizável; personalizacao é obrigatória quando o santo é 'Personalizado'.",
+      "Adiciona um produto ao carrinho do cliente. Só use quando o cliente pedir. quantidade deve ser múltipla da embalagem. santo_id é obrigatório em produto personalizável; variacao_id é obrigatório quando o produto tem variacoes (tamanho/opção — veja ver_produto e pergunte qual o cliente quer; o preço e o mínimo são os da variação); personalizacao é obrigatória quando o santo é 'Personalizado'.",
     input_schema: {
       type: "object",
       properties: {
         produto_id: { type: "string" },
         quantidade: { type: "integer", minimum: 1 },
         santo_id: { type: "string" },
+        variacao_id: { type: "string", description: "Id da variação (tamanho/opção) escolhida, quando o produto tem variações." },
         personalizacao: { type: "string", description: "Texto da personalização (só para o santo 'Personalizado')." },
       },
       required: ["produto_id", "quantidade"],
@@ -226,7 +228,7 @@ async function executarFerramenta(
     case "ver_produto": {
       const { data, error } = await db
         .from("produtos")
-        .select("id, sku, nome, descricao, preco, preco_promocional, embalagem, personalizavel, ativo, produto_santos ( santos ( id, nome, codigo, ordem ) )")
+        .select("id, sku, nome, descricao, preco, preco_promocional, embalagem, personalizavel, ativo, tem_variacoes, produto_santos ( santos ( id, nome, codigo, ordem ) ), produto_variacoes ( id, rotulo, preco, preco_promocional, embalagem, ordem, ativo )")
         .eq("id", idValido(entrada.produto_id))
         .maybeSingle();
       if (error) throw error;
@@ -247,6 +249,17 @@ async function executarFerramenta(
         embalagem: data.embalagem,
         personalizavel: data.personalizavel,
         santos,
+        variacoes: data.tem_variacoes
+          ? (data.produto_variacoes ?? [])
+              .filter((v: { ativo: boolean }) => v.ativo)
+              .sort((a: { ordem: number }, b: { ordem: number }) => a.ordem - b.ordem)
+              .map((v: { id: string; rotulo: string; preco: number; preco_promocional: number | null; embalagem: number }) => ({
+                variacao_id: v.id,
+                nome: v.rotulo,
+                preco: precoEfetivo(v),
+                minimo: v.embalagem,
+              }))
+          : undefined,
       };
     }
 
@@ -257,6 +270,7 @@ async function executarFerramenta(
         p_produto_id: idValido(entrada.produto_id),
         p_quantidade: quantidade,
         p_santo_id: entrada.santo_id ? idValido(entrada.santo_id) : null,
+        p_variacao_id: entrada.variacao_id ? idValido(entrada.variacao_id) : null,
         // Sempre informado (mesmo null): o banco tem duas versões da função
         // e só esse parâmetro garante que resolva pra versão nova.
         p_personalizacao: texto(entrada.personalizacao),
@@ -270,17 +284,19 @@ async function executarFerramenta(
     case "ver_carrinho": {
       const { data, error } = await db
         .from("carrinho_itens")
-        .select("quantidade, personalizacao, produtos ( nome, preco, preco_promocional, embalagem ), santos ( nome )")
+        .select("quantidade, personalizacao, produtos ( nome, preco, preco_promocional, embalagem ), santos ( nome ), produto_variacoes ( rotulo, preco, preco_promocional )")
         .order("criado_em", { ascending: true });
       if (error) throw error;
       let subtotal = 0;
       const itens = (data ?? []).flatMap((i: Record<string, unknown>) => {
         const p = i.produtos as { nome: string; preco: number; preco_promocional: number | null; embalagem: number } | null;
         if (!p) return [];
-        const preco = precoEfetivo(p);
+        const v = i.produto_variacoes as { rotulo: string; preco: number; preco_promocional: number | null } | null;
+        const preco = precoEfetivo(v ?? p);
         subtotal += preco * (i.quantidade as number);
         return [{
           produto: p.nome,
+          variacao: v?.rotulo,
           santo: (i.santos as { nome: string } | null)?.nome,
           personalizacao: i.personalizacao ?? undefined,
           quantidade: i.quantidade,
@@ -523,7 +539,7 @@ Deno.serve(async (req) => {
   if (saida.produtoIds.length > 0) {
     const { data } = await db
       .from("produtos")
-      .select("id, sku, nome, preco, preco_promocional, preco_efetivo, imagem_principal, embalagem")
+      .select("id, sku, nome, preco, preco_promocional, preco_efetivo, imagem_principal, embalagem, tem_variacoes")
       .in("id", saida.produtoIds)
       .eq("ativo", true);
     const porId = new Map((data ?? []).map((p: { id: string }) => [p.id, p]));

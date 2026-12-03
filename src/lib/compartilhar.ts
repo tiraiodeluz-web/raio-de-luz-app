@@ -71,6 +71,7 @@ export function useAdicionarCarrinhoCompartilhado() {
           p_quantidade: item.quantidade,
           p_santo_id: item.santo_id ?? undefined,
           p_personalizacao: item.personalizacao ?? null,
+          p_variacao_id: item.variacao_id ?? undefined,
         });
         if (!error) adicionados += 1;
       }

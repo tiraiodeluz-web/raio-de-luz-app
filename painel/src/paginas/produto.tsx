@@ -10,6 +10,7 @@ import { mensagemErro } from '../lib/erros';
 import { dataHora, lerNumero, numero, reais } from '../lib/formato';
 import { enviarImagem, urlImagem } from '../lib/imagens';
 import { supabase } from '../lib/supabase';
+import { VariacoesProduto } from './variacoes-produto';
 
 type Formulario = {
   sku: string;
@@ -278,19 +279,24 @@ export function PaginaProduto() {
               </div>
             </div>
           </Cartao>
+
+          {!novo && id ? <VariacoesProduto produtoId={id} /> : null}
         </div>
 
         <div className="pilha g">
           <Cartao titulo="Preço e venda">
             <div className="pilha">
+              {consulta.data?.tem_variacoes ? (
+                <p className="texto-2 pequeno">Este produto tem opções de tamanho/modelo: o preço e o mínimo vêm da opção mais barata (edite nas opções).</p>
+              ) : null}
               <Campo rotulo="Preço unitário" erro={erros.preco}>
-                <Entrada prefixo="R$" inputMode="decimal" value={form.preco} onChange={(e) => mudar('preco', e.target.value)} placeholder="0,00" />
+                <Entrada prefixo="R$" inputMode="decimal" value={form.preco} disabled={!!consulta.data?.tem_variacoes} onChange={(e) => mudar('preco', e.target.value)} placeholder="0,00" />
               </Campo>
               <Campo rotulo="Preço promocional" erro={erros.preco_promocional} ajuda="Deixe vazio se não estiver em promoção.">
-                <Entrada prefixo="R$" inputMode="decimal" value={form.preco_promocional} onChange={(e) => mudar('preco_promocional', e.target.value)} placeholder="—" />
+                <Entrada prefixo="R$" inputMode="decimal" value={form.preco_promocional} disabled={!!consulta.data?.tem_variacoes} onChange={(e) => mudar('preco_promocional', e.target.value)} placeholder="—" />
               </Campo>
               <Campo rotulo="Embalagem (quantidade mínima)" erro={erros.embalagem} ajuda="O cliente compra em múltiplos deste número.">
-                <Entrada type="number" min={1} value={form.embalagem} onChange={(e) => mudar('embalagem', e.target.value)} />
+                <Entrada type="number" min={1} value={form.embalagem} disabled={!!consulta.data?.tem_variacoes} onChange={(e) => mudar('embalagem', e.target.value)} />
               </Campo>
             </div>
           </Cartao>

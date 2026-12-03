@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { SeletorQuantidade } from '@/components/seletor-quantidade';
+import { SeletorVariacao } from '@/components/seletor-variacao';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { BrandColors, Spacing } from '@/constants/theme';
@@ -14,7 +15,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useAdicionarAoCarrinho } from '@/lib/carrinho';
 import { formatarReais, precoExibido } from '@/lib/formatacao';
 import { urlImagem } from '@/lib/imagem';
-import { ehSantoPersonalizado, useProdutoDetalhe, type ProdutoResumo, type SantoDoProduto } from '@/lib/produtos';
+import { ehSantoPersonalizado, useProdutoDetalhe, type ProdutoResumo, type SantoDoProduto, type VariacaoProduto } from '@/lib/produtos';
 import { useToast } from '@/lib/toast-context';
 import { useVoarCarrinho } from '@/lib/voar-carrinho';
 
@@ -55,6 +56,7 @@ export function ComprarRapido({ produto, onFechar }: Props) {
 
   const [quantidade, setQuantidade] = useState(produto.embalagem || 1);
   const [santo, setSanto] = useState<SantoDoProduto | null>(null);
+  const [variacao, setVariacao] = useState<VariacaoProduto | null>(null);
   const [texto, setTexto] = useState('');
   const [erroTexto, setErroTexto] = useState(false);
 
@@ -67,6 +69,19 @@ export function ComprarRapido({ produto, onFechar }: Props) {
   }, [session]);
 
   const santos = data?.produto.personalizavel ? data.santos : [];
+  const variacoes = data?.variacoes ?? [];
+  const embalagem = variacao?.embalagem ?? produto.embalagem ?? 1;
+  const precoCheio = variacao?.preco ?? produto.preco;
+  const precoPromocional = variacao ? variacao.preco_promocional : produto.preco_promocional;
+
+  // Produto com variações abre na primeira, com o mínimo dela.
+  useEffect(() => {
+    if (variacoes.length > 0 && !variacao) {
+      setVariacao(variacoes[0]);
+      setQuantidade(variacoes[0].embalagem);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
   const precisaSanto = santos.length > 0;
 
   // Já abre com um santo marcado (o primeiro com foto), como na tela do produto.
@@ -94,8 +109,8 @@ export function ComprarRapido({ produto, onFechar }: Props) {
   }, [santo?.id]);
 
   const personalizado = ehSantoPersonalizado(santo);
-  const foto = (precisaSanto && santo?.fotoUrl) || produto.imagem_principal;
-  const preco = precoExibido(produto.preco, produto.preco_promocional);
+  const foto = (precisaSanto && santo?.fotoUrl) || variacao?.imagem_url || produto.imagem_principal;
+  const preco = precoExibido(precoCheio, precoPromocional);
 
   async function aoAdicionar() {
     if (personalizado && !texto.trim()) {
@@ -109,15 +124,17 @@ export function ComprarRapido({ produto, onFechar }: Props) {
         quantidade,
         santoId: precisaSanto ? santo?.id ?? null : null,
         santoNome: precisaSanto ? santo?.nome ?? null : null,
+        variacaoId: variacao?.id ?? null,
+        variacaoRotulo: variacao?.rotulo ?? null,
         fotoUrl: foto,
         personalizacao: personalizado ? texto.trim() : null,
         produtoSnapshot: {
           nome: produto.nome,
           sku: produto.sku,
-          preco: produto.preco,
-          preco_promocional: produto.preco_promocional,
+          preco: precoCheio,
+          preco_promocional: precoPromocional,
           imagem_principal: produto.imagem_principal,
-          embalagem: produto.embalagem,
+          embalagem,
         },
       });
       mostrarToast(textoAdicionado(quantidade, resultado.offline));
@@ -169,8 +186,17 @@ export function ComprarRapido({ produto, onFechar }: Props) {
               {formatarReais(preco)}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              Mínimo: {produto.embalagem || 1} un.
+              Mínimo: {embalagem} un.
             </ThemedText>
+
+            <SeletorVariacao
+              variacoes={variacoes}
+              selecionada={variacao}
+              onSelecionar={(v) => {
+                setVariacao(v);
+                setQuantidade(v.embalagem);
+              }}
+            />
 
             {precisaSanto ? (
               <View style={styles.bloco}>
@@ -210,7 +236,7 @@ export function ComprarRapido({ produto, onFechar }: Props) {
 
             <View style={styles.bloco}>
               <ThemedText type="smallBold">Quantidade</ThemedText>
-              <SeletorQuantidade quantidade={quantidade} embalagem={produto.embalagem || 1} onAlterar={setQuantidade} />
+              <SeletorQuantidade quantidade={quantidade} embalagem={embalagem} onAlterar={setQuantidade} />
             </View>
 
             {/* Botão logo abaixo da quantidade: só o azul, com sombra, sem faixa branca. */}

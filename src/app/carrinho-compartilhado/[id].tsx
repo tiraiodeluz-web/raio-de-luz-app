@@ -66,7 +66,7 @@ export default function CarrinhoCompartilhadoScreen() {
       <CabecalhoVoltar titulo="Carrinho compartilhado" />
       <FlatList
         data={lista}
-        keyExtractor={(item, indice) => `${item.produto_id}-${item.santo_id ?? ''}-${indice}`}
+        keyExtractor={(item, indice) => `${item.produto_id}-${item.santo_id ?? ''}-${item.variacao_id ?? ''}-${indice}`}
         contentContainerStyle={styles.lista}
         ListEmptyComponent={
           <EstadoVazio icone="cart-outline" titulo="Link expirado ou inválido" descricao="Os produtos desse link não estão mais disponíveis." />
@@ -91,6 +91,11 @@ function ItemLinha({ item }: { item: ItemCarrinhoCompartilhado }) {
         <ThemedText type="smallBold" numberOfLines={2}>
           {item.nome}
         </ThemedText>
+        {item.variacao_rotulo ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Opção: {item.variacao_rotulo}
+          </ThemedText>
+        ) : null}
         {item.santo_nome ? (
           <ThemedText type="small" themeColor="textSecondary">
             Santo: {item.santo_nome}

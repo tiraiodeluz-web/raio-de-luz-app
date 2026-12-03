@@ -12,7 +12,7 @@ async function buscarPedido(pedidoId: string): Promise<PedidoPdf> {
     .from('pedidos')
     .select(
       `id, numero, criado_em, subtotal, desconto, desconto_pontos, total, cupom_codigo, cliente_snapshot,
-       pedido_itens ( sku, produto_nome, santo_nome, quantidade, preco_unitario, personalizacao,
+       pedido_itens ( sku, produto_nome, santo_nome, variacao_nome, quantidade, preco_unitario, personalizacao,
          santos ( codigo ), produtos ( catalogos ( nome ) ) )`,
     )
     .eq('id', pedidoId)

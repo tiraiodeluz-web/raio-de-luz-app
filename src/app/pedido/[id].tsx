@@ -112,6 +112,11 @@ export default function DetalhePedidoScreen() {
                 <ThemedText type="smallBold" numberOfLines={2}>
                   {item.produto_nome}
                 </ThemedText>
+                {item.variacao_nome ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Opção: {item.variacao_nome}
+                  </ThemedText>
+                ) : null}
                 {item.santo_nome ? (
                   <ThemedText type="small" themeColor="textSecondary">
                     Santo: {item.santo_nome}

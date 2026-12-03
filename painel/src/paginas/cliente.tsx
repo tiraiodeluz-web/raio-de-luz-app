@@ -37,7 +37,7 @@ export function PaginaCliente() {
         supabase.from('enderecos').select('*').eq('usuario_id', id as string).order('principal', { ascending: false }),
         supabase
           .from('carrinho_itens')
-          .select('id, quantidade, atualizado_em, santos ( nome ), produtos ( id, nome, sku, imagem_principal, preco, preco_promocional )')
+          .select('id, quantidade, atualizado_em, santos ( nome ), produto_variacoes ( rotulo, preco, preco_promocional ), produtos ( id, nome, sku, imagem_principal, preco, preco_promocional )')
           .eq('usuario_id', id as string),
         supabase.from('produto_visualizacoes').select('vezes, dia, produtos ( id, nome, sku, imagem_principal )').eq('usuario_id', id as string).gte('dia', desde),
         supabase.from('assistente_uso').select('mensagens').eq('usuario_id', id as string),
@@ -64,6 +64,7 @@ export function PaginaCliente() {
           quantidade: number;
           atualizado_em: string;
           santos: { nome: string } | null;
+          produto_variacoes: { rotulo: string; preco: number; preco_promocional: number | null } | null;
           produtos: { id: string; nome: string; sku: string; imagem_principal: string | null; preco: number; preco_promocional: number | null } | null;
         }[],
         vistos: [...porProduto.values()].sort((a, b) => b.vezes - a.vezes),
@@ -110,7 +111,7 @@ export function PaginaCliente() {
   const { perfil, pedidos, enderecos, carrinho, vistos, mensagensIa } = consulta.data;
   const validos = pedidos.filter((p) => p.status !== 'cancelado');
   const total = validos.reduce((s, p) => s + Number(p.total), 0);
-  const valorCarrinho = carrinho.reduce((s, i) => s + i.quantidade * Number(i.produtos?.preco_promocional || i.produtos?.preco || 0), 0);
+  const valorCarrinho = carrinho.reduce((s, i) => s + i.quantidade * Number(i.produto_variacoes ? i.produto_variacoes.preco_promocional || i.produto_variacoes.preco : i.produtos?.preco_promocional || i.produtos?.preco || 0), 0);
   const wa = linkWhatsApp(perfil.telefone);
   const limiteMudou = (lerNumero(limite) ?? null) !== (perfil.limite_credito === null ? null : Number(perfil.limite_credito));
 
@@ -184,6 +185,7 @@ export function PaginaCliente() {
                           <div className="nome">{i.produtos ? <Link to={`/produtos/${i.produtos.id}`}>{i.produtos.nome}</Link> : '—'}</div>
                           <div className="sub">
                             {i.produtos?.sku}
+                            {i.produto_variacoes ? ` · ${i.produto_variacoes.rotulo}` : ''}
                             {i.santos ? ` · ${i.santos.nome}` : ''}
                           </div>
                         </div>

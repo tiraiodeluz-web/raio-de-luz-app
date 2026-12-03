@@ -80,10 +80,10 @@ export function ProdutoCard({ produto, mostrarComprar, onComprar }: Props) {
         <ThemedText
           type="small"
           themeColor="textSecondary"
-          style={[styles.precoRiscado, !temDesconto && styles.oculto]}
+          style={[produto.tem_variacoes ? undefined : styles.precoRiscado, !temDesconto && !produto.tem_variacoes && styles.oculto]}
           numberOfLines={1}
         >
-          {formatarReais(temDesconto ? produto.preco : preco)}
+          {produto.tem_variacoes ? "A partir de" : formatarReais(temDesconto ? produto.preco : preco)}
         </ThemedText>
         <ThemedText
           type="smallBold"

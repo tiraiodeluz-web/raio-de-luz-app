@@ -10,10 +10,10 @@ import type { Tables } from '@/types/database';
 // SKU no app. Regra 3 também exige imagem_principal preenchida.
 export type ProdutoResumo = Pick<
   Tables<'produtos'>,
-  'id' | 'sku' | 'nome' | 'preco' | 'preco_promocional' | 'preco_efetivo' | 'imagem_principal' | 'embalagem'
+  'id' | 'sku' | 'nome' | 'preco' | 'preco_promocional' | 'preco_efetivo' | 'imagem_principal' | 'embalagem' | 'tem_variacoes'
 >;
 
-const COLUNAS_RESUMO = 'id,sku,nome,preco,preco_promocional,preco_efetivo,imagem_principal,embalagem';
+const COLUNAS_RESUMO = 'id,sku,nome,preco,preco_promocional,preco_efetivo,imagem_principal,embalagem,tem_variacoes';
 
 export function useBanners() {
   return useQuery({
@@ -202,9 +202,21 @@ export function ehSantoPersonalizado(santo: Pick<SantoDoProduto, 'codigo'> | nul
   return santo?.codigo === '15';
 }
 
+// Variação do produto (tamanho/modelo/cor): tem preço, mínimo e foto próprios.
+// O santo é outra escolha, independente desta.
+export type VariacaoProduto = {
+  id: string;
+  rotulo: string;
+  preco: number;
+  preco_promocional: number | null;
+  embalagem: number;
+  imagem_url: string | null;
+};
+
 export type ProdutoDetalhe = {
   produto: Tables<'produtos'>;
   santos: SantoDoProduto[];
+  variacoes: VariacaoProduto[];
 };
 
 // Regra 15 (bug corrigido): só mostra santos com variação ativa para este
@@ -232,7 +244,19 @@ export async function buscarProdutoDetalhe(id: string): Promise<ProdutoDetalhe> 
       .map(({ id: santoId, nome, codigo, fotoUrl, miniaturaUrl }) => ({ id: santoId, nome, codigo, fotoUrl, miniaturaUrl }));
   }
 
-  return { produto, santos };
+  let variacoes: VariacaoProduto[] = [];
+  if (produto.tem_variacoes) {
+    const { data: linhas, error: erroVariacoes } = await supabase
+      .from('produto_variacoes')
+      .select('id, rotulo, preco, preco_promocional, embalagem, imagem_url')
+      .eq('produto_id', produto.id)
+      .eq('ativo', true)
+      .order('ordem', { ascending: true });
+    if (erroVariacoes) throw erroVariacoes;
+    variacoes = (linhas ?? []).map((v) => ({ ...v, preco: Number(v.preco), preco_promocional: v.preco_promocional === null ? null : Number(v.preco_promocional) }));
+  }
+
+  return { produto, santos, variacoes };
 }
 
 export const opcoesDetalheProduto = (id: string) => ({

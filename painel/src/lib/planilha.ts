@@ -8,6 +8,10 @@ import { lerNumero } from './formato';
 
 export type SantoPlanilha = { codigo: string; foto: string | null };
 
+// Variação de tamanho/modelo/cor: linhas do mesmo GROUPING KEY com SIZE e/ou COLOR
+// diferentes viram opções do mesmo produto, cada uma com preço e mínimo próprios.
+export type VariacaoPlanilha = { sku: string; rotulo: string; preco: number; embalagem: number; imagem: string | null };
+
 export type ProdutoPlanilha = {
   sku: string;
   nome: string;
@@ -17,6 +21,7 @@ export type ProdutoPlanilha = {
   categoria: string | null;
   catalogo: string | null;
   santos: SantoPlanilha[];
+  variacoes: VariacaoPlanilha[];
   outrasVariacoes: string[];
   linhas: number[];
   avisos: string[];
@@ -82,7 +87,7 @@ export function lerPlanilhaProdutos(linhas: unknown[][]): ResultadoLeitura {
   for (let i = c.embalagem + 1; i < c.grupo; i++) if (!cab[i]) santo = i;
   if (santo < 0 && c.embalagem >= 0) santo = c.embalagem + 1;
 
-  const porSku = new Map<string, { p: ProdutoPlanilha; precos: number[]; embalagens: number[]; imagemDoProprio: string | null; categorias: string[]; catalogos: string[] }>();
+  const porSku = new Map<string, { p: ProdutoPlanilha; precos: number[]; embalagens: number[]; imagemDoProprio: string | null; categorias: string[]; catalogos: string[]; variacoes: Map<string, VariacaoPlanilha> }>();
   let lidas = 0;
   let ignoradas = 0;
 
@@ -110,12 +115,13 @@ export function lerPlanilhaProdutos(linhas: unknown[][]): ResultadoLeitura {
     let item = porSku.get(sku);
     if (!item) {
       item = {
-        p: { sku, nome, preco: null, embalagem, imagem: null, categoria: null, catalogo: null, santos: [], outrasVariacoes: [], linhas: [], avisos: [] },
+        p: { sku, nome, preco: null, embalagem, imagem: null, categoria: null, catalogo: null, santos: [], variacoes: [], outrasVariacoes: [], linhas: [], avisos: [] },
         precos: [],
         embalagens: [],
         imagemDoProprio: null,
         categorias: [],
         catalogos: [],
+        variacoes: new Map(),
       };
       porSku.set(sku, item);
     }
@@ -130,28 +136,42 @@ export function lerPlanilhaProdutos(linhas: unknown[][]): ResultadoLeitura {
     if (id === sku && imagem) item.imagemDoProprio = imagem;
     if (!p.imagem && imagem) p.imagem = imagem;
 
-    if (codigoSanto !== null && Number.isInteger(codigoSanto)) {
+    // Variação: SIZE (e/ou COLOR, quando a linha não é de santo — nas linhas de santo o COLOR é o nome do santo).
+    const temSanto = codigoSanto !== null && Number.isInteger(codigoSanto);
+    const tamanho = c.tamanho >= 0 ? texto(l[c.tamanho]) : '';
+    const cor = c.cor >= 0 ? texto(l[c.cor]) : '';
+    const rotulo = temSanto ? tamanho : tamanho && cor && tamanho !== cor ? `${cor} · ${tamanho}` : tamanho || cor;
+    if (rotulo && preco !== null && !item.variacoes.has(rotulo)) item.variacoes.set(rotulo, { sku: id, rotulo, preco, embalagem, imagem });
+
+    if (temSanto && codigoSanto !== null) {
       const codigo = String(codigoSanto).padStart(2, '0');
       const existente = p.santos.find((s) => s.codigo === codigo);
       if (!existente) p.santos.push({ codigo, foto: imagem });
       else if (!existente.foto && imagem) existente.foto = imagem;
-    } else if (id !== sku) {
+    } else if (id !== sku && !rotulo) {
       const variacao = texto(l[c.cor]) || texto(l[c.tamanho]) || texto(l[c.nome]) || id;
       p.outrasVariacoes.push(variacao);
     }
   });
 
-  const produtos = [...porSku.values()].map(({ p, precos, embalagens, imagemDoProprio, categorias, catalogos }) => {
+  const produtos = [...porSku.values()].map(({ p, precos, embalagens, imagemDoProprio, categorias, catalogos, variacoes }) => {
     p.categoria = moda(categorias) ?? null;
     p.catalogo = moda(catalogos) ?? null;
     if (new Set(categorias).size > 1) p.avisos.push(`Categorias diferentes entre as variações (${[...new Set(categorias)].join(' / ')}); usada ${p.categoria}.`);
     if (new Set(catalogos).size > 1) p.avisos.push(`Catálogos diferentes entre as variações (${[...new Set(catalogos)].join(' / ')}); usado ${p.catalogo}.`);
     p.preco = moda(precos) ?? null;
+    // Só vira produto com variações quando há 2 ou mais opções diferentes.
+    if (variacoes.size >= 2) {
+      p.variacoes = [...variacoes.values()];
+      const maisBarata = [...p.variacoes].sort((a, b) => a.preco - b.preco)[0];
+      p.preco = maisBarata.preco;
+      p.embalagem = maisBarata.embalagem;
+    }
     const distintos = [...new Set(precos)];
-    if (distintos.length > 1) {
+    if (distintos.length > 1 && p.variacoes.length === 0) {
       p.avisos.push(`Variações com preços diferentes (${distintos.map((v) => v.toFixed(2).replace('.', ',')).join(' / ')}); usado ${p.preco?.toFixed(2).replace('.', ',')}.`);
     }
-    p.embalagem = moda(embalagens) ?? 1;
+    if (p.variacoes.length === 0) p.embalagem = moda(embalagens) ?? 1;
     if (imagemDoProprio) p.imagem = imagemDoProprio;
     if (!p.nome) p.avisos.push('Sem nome.');
     if (p.preco === null) p.avisos.push('Sem preço válido: não vai ser importado.');

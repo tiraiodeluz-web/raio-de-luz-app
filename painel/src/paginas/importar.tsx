@@ -71,7 +71,7 @@ export function PaginaImportar() {
   const [categoriaPadrao, setCategoriaPadrao] = useState('');
   const [catalogo, setCatalogo] = useState('');
   const [progresso, setProgresso] = useState<number | null>(null);
-  const [resultado, setResultado] = useState<{ criados: number; atualizados: number; santos: number; desativados: number } | null>(null);
+  const [resultado, setResultado] = useState<{ criados: number; atualizados: number; santos: number; variacoes: number; desativados: number } | null>(null);
   const { data: categorias } = useCategorias();
   const { data: catalogos } = useCatalogos();
   const avisar = useAvisar();
@@ -91,7 +91,7 @@ export function PaginaImportar() {
       const leitura = lerPlanilhaProdutos(linhas);
       if (leitura.produtos.length === 0) throw new Error('Nenhum produto encontrado na planilha.');
 
-      const [banco, vinculos, santos, listaCategorias, listaCatalogos] = await Promise.all([
+      const [banco, vinculos, santos, listaCategorias, listaCatalogos, variacoesBanco] = await Promise.all([
         buscarTodos<ProdutoBanco>((de, ate) =>
           supabase.from('produtos').select('id, sku, nome, preco, embalagem, imagem_principal, ativo, categoria_id, catalogo_id').order('sku').range(de, ate),
         ),
@@ -101,6 +101,9 @@ export function PaginaImportar() {
         supabase.from('santos').select('codigo'),
         supabase.from('categorias').select('id, nome'),
         supabase.from('catalogos').select('id, nome'),
+        buscarTodos<{ produto_id: string; rotulo: string; preco: number; embalagem: number; ativo: boolean }>((de, ate) =>
+          supabase.from('produto_variacoes').select('produto_id, rotulo, preco, embalagem, ativo').order('produto_id').order('rotulo').range(de, ate),
+        ),
       ]);
       if (santos.error) throw santos.error;
       if (listaCategorias.error) throw listaCategorias.error;
@@ -111,6 +114,12 @@ export function PaginaImportar() {
       const nomeCatalogoAtual = new Map(listaCatalogos.data.map((c) => [c.id, c.nome]));
       const codigosValidos = new Set(santos.data.map((s) => s.codigo));
       const porSku = new Map(banco.map((p) => [p.sku, p]));
+      const variacoesDoProduto = new Map<string, Map<string, { preco: number; embalagem: number; ativo: boolean }>>();
+      for (const v of variacoesBanco) {
+        const m = variacoesDoProduto.get(v.produto_id) ?? new Map();
+        m.set(v.rotulo, { preco: Number(v.preco), embalagem: v.embalagem, ativo: v.ativo });
+        variacoesDoProduto.set(v.produto_id, m);
+      }
       const santosDoProduto = new Map<string, Map<string, string | null>>();
       for (const v of vinculos) {
         if (!v.santos?.codigo) continue;
@@ -154,6 +163,17 @@ export function PaginaImportar() {
         const fotosSanto = base.santos.filter((s) => atuais.has(s.codigo) && s.foto && s.foto !== atuais.get(s.codigo));
         if (novosSantos.length) mudancas.push({ campo: 'Santos', antes: `${atuais.size}`, depois: `+${novosSantos.map((s) => s.codigo).join(', ')}` });
         if (fotosSanto.length) mudancas.push({ campo: 'Fotos de santo', antes: '', depois: `${fotosSanto.length} atualizada(s)` });
+        if (p.variacoes.length) {
+          const atuaisVar = variacoesDoProduto.get(existente.id) ?? new Map<string, { preco: number; embalagem: number; ativo: boolean }>();
+          const novas = p.variacoes.filter((v) => !atuaisVar.has(v.rotulo));
+          const alteradas = p.variacoes.filter((v) => {
+            const a = atuaisVar.get(v.rotulo);
+            return a && (Math.abs(a.preco - v.preco) > 0.004 || a.embalagem !== v.embalagem || !a.ativo);
+          });
+          if (novas.length || alteradas.length) {
+            mudancas.push({ campo: 'Variações', antes: `${atuaisVar.size}`, depois: `${p.variacoes.map((v) => v.rotulo).join(' / ')}${novas.length ? ` (${novas.length} nova(s))` : ''}${alteradas.length ? ` (${alteradas.length} com preço/mínimo novo)` : ''}` });
+          }
+        }
         return { ...base, situacao: mudancas.length ? 'alterado' : 'igual', existente, mudancas, categoriaSugerida: null };
       });
 
@@ -212,7 +232,7 @@ export function PaginaImportar() {
     if (!resumo.length || !confirm(`Confirma: ${resumo.join(', ')}?\n\nAs mudanças aparecem no app na hora.`)) return;
 
     const lista = [...(criarNovos ? grupos.novo : []), ...(atualizar ? grupos.alterado : [])];
-    const total = { criados: 0, atualizados: 0, santos: 0, desativados: 0 };
+    const total = { criados: 0, atualizados: 0, santos: 0, variacoes: 0, desativados: 0 };
     const passos = Math.ceil(lista.length / LOTE) + Math.ceil(aDesativar / 200);
     let feitos = 0;
     setProgresso(0);
@@ -250,6 +270,7 @@ export function PaginaImportar() {
           categoria_id: categoriaPlanilha ?? (novoProduto && usarSugestao ? p.categoriaSugerida : null),
           catalogo_id: catalogoPlanilha,
           santos: p.santos.map((s) => ({ codigo: s.codigo, foto: p.situacao === 'alterado' && !atualizarFotos ? null : s.foto })),
+          variacoes: p.variacoes.map((v) => ({ sku: v.sku, rotulo: v.rotulo, preco: v.preco, embalagem: v.embalagem, imagem: p.situacao === 'alterado' && !atualizarFotos ? '' : (v.imagem ?? '') })),
         };
       });
       for (let i = 0; i < itens.length; i += LOTE) {
@@ -259,10 +280,11 @@ export function PaginaImportar() {
           p_catalogo_id: catalogo || undefined,
         });
         if (error) throw error;
-        const r = data as { criados: number; atualizados: number; santos: number };
+        const r = data as { criados: number; atualizados: number; santos: number; variacoes?: number };
         total.criados += r.criados;
         total.atualizados += r.atualizados;
         total.santos += r.santos;
+        total.variacoes += r.variacoes ?? 0;
         setProgresso(++feitos / passos);
       }
       if (aDesativar) {
@@ -295,7 +317,7 @@ export function PaginaImportar() {
 
       {resultado ? (
         <div className="caixa-sucesso" style={{ marginBottom: 16 }}>
-          ✅ {numero(resultado.criados)} produto(s) criados, {numero(resultado.atualizados)} atualizados, {numero(resultado.santos)} santos vinculados
+          ✅ {numero(resultado.criados)} produto(s) criados, {numero(resultado.atualizados)} atualizados, {numero(resultado.santos)} santos vinculados{resultado.variacoes ? `, ${numero(resultado.variacoes)} variações gravadas` : ''}
           {resultado.desativados ? `, ${numero(resultado.desativados)} desativados` : ''}. <Link to="/produtos">Ver produtos →</Link>
         </div>
       ) : null}
@@ -491,7 +513,14 @@ function ListaAnalise({
                   </div>
                 </div>
               </td>
-              <td className="num">{p.preco !== null ? reais(p.preco) : '—'}</td>
+              <td className="num">
+                {p.preco !== null ? reais(p.preco) : '—'}
+                {p.variacoes.length ? (
+                  <div className="texto-3 pequeno" title={p.variacoes.map((v) => `${v.rotulo}: ${reais(v.preco)}`).join('\n')}>
+                    {p.variacoes.length} opções
+                  </div>
+                ) : null}
+              </td>
               <td className="num">{p.embalagem}</td>
               <td className="pequeno">{p.santos.length ? `${p.santos.length}: ${p.santos.map((s) => s.codigo).join(', ')}` : <span className="fraco">—</span>}</td>
               <td className="pequeno">

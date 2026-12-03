@@ -45,6 +45,11 @@ export default function CarrinhoDoClienteScreen() {
                 <ThemedText type="smallBold" numberOfLines={2}>
                   {item.produto.nome}
                 </ThemedText>
+                {item.variacao ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Opção: {item.variacao.rotulo}
+                  </ThemedText>
+                ) : null}
                 {item.santo ? (
                   <ThemedText type="small" themeColor="textSecondary">
                     Santo: {item.santo.nome}

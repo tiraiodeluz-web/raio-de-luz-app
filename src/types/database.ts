@@ -174,6 +174,7 @@ export type Database = {
           quantidade: number
           santo_id: string | null
           usuario_id: string
+          variacao_id: string | null
         }
         Insert: {
           atualizado_em?: string
@@ -184,6 +185,7 @@ export type Database = {
           quantidade: number
           santo_id?: string | null
           usuario_id: string
+          variacao_id?: string | null
         }
         Update: {
           atualizado_em?: string
@@ -194,8 +196,16 @@ export type Database = {
           quantidade?: number
           santo_id?: string | null
           usuario_id?: string
+          variacao_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "carrinho_itens_variacao_id_fkey"
+            columns: ["variacao_id"]
+            isOneToOne: false
+            referencedRelation: "produto_variacoes"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "carrinho_itens_produto_id_fkey"
             columns: ["produto_id"]
@@ -855,6 +865,8 @@ export type Database = {
           santo_nome: string | null
           sku: string
           subtotal: number
+          variacao_id: string | null
+          variacao_nome: string | null
         }
         Insert: {
           id?: string
@@ -869,6 +881,8 @@ export type Database = {
           santo_nome?: string | null
           sku: string
           subtotal: number
+          variacao_id?: string | null
+          variacao_nome?: string | null
         }
         Update: {
           id?: string
@@ -883,8 +897,17 @@ export type Database = {
           santo_nome?: string | null
           sku?: string
           subtotal?: number
+          variacao_id?: string | null
+          variacao_nome?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "pedido_itens_variacao_id_fkey"
+            columns: ["variacao_id"]
+            isOneToOne: false
+            referencedRelation: "produto_variacoes"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "pedido_itens_pedido_id_fkey"
             columns: ["pedido_id"]
@@ -1215,6 +1238,60 @@ export type Database = {
           },
         ]
       }
+      produto_variacoes: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          criado_em: string
+          embalagem: number
+          id: string
+          imagem_url: string | null
+          ordem: number
+          preco: number
+          preco_efetivo: number | null
+          preco_promocional: number | null
+          produto_id: string
+          rotulo: string
+          sku: string | null
+        }
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          embalagem?: number
+          id?: string
+          imagem_url?: string | null
+          ordem?: number
+          preco: number
+          preco_promocional?: number | null
+          produto_id: string
+          rotulo: string
+          sku?: string | null
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          criado_em?: string
+          embalagem?: number
+          id?: string
+          imagem_url?: string | null
+          ordem?: number
+          preco?: number
+          preco_promocional?: number | null
+          produto_id?: string
+          rotulo?: string
+          sku?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "produto_variacoes_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       produtos: {
         Row: {
           ativo: boolean
@@ -1239,6 +1316,7 @@ export type Database = {
           referencia: string | null
           sku: string
           vendas: number
+          tem_variacoes: boolean
         }
         Insert: {
           ativo?: boolean
@@ -1263,6 +1341,7 @@ export type Database = {
           referencia?: string | null
           sku: string
           vendas?: number
+          tem_variacoes?: boolean
         }
         Update: {
           ativo?: boolean
@@ -1287,6 +1366,7 @@ export type Database = {
           referencia?: string | null
           sku?: string
           vendas?: number
+          tem_variacoes?: boolean
         }
         Relationships: [
           {
@@ -1352,6 +1432,7 @@ export type Database = {
           p_produto_id: string
           p_quantidade?: number
           p_santo_id?: string
+          p_variacao_id?: string
         }
         Returns: {
           atualizado_em: string
@@ -1362,6 +1443,7 @@ export type Database = {
           quantidade: number
           santo_id: string | null
           usuario_id: string
+          variacao_id: string | null
         }
         SetofOptions: {
           from: "*"
@@ -1431,6 +1513,8 @@ export type Database = {
           santo_id: string
           santo_nome: string
           sku: string
+          variacao_id: string
+          variacao_rotulo: string
         }[]
       }
       carrinhos_abandonados: {
@@ -1560,6 +1644,7 @@ export type Database = {
           preco_promocional: number | null
           referencia: string | null
           sku: string
+          tem_variacoes: boolean
           vendas: number
         }[]
         SetofOptions: {

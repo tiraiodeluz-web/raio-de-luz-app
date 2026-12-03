@@ -13,6 +13,9 @@ type AdicionarAoCarrinhoParams = {
   santoId?: string | null;
   santoNome?: string | null;
   fotoUrl?: string | null;
+  // Variação escolhida (tamanho/modelo), obrigatória em produto que tem variações.
+  variacaoId?: string | null;
+  variacaoRotulo?: string | null;
   // Texto digitado pelo cliente quando o santo escolhido é "Personalizado"
   // (codigo 15) — a função do banco exige isso pra esse santo e recusa sem.
   personalizacao?: string | null;
@@ -54,6 +57,8 @@ export function useAdicionarAoCarrinho() {
       santoId,
       santoNome,
       fotoUrl,
+      variacaoId,
+      variacaoRotulo,
       personalizacao,
       produtoSnapshot,
     }: AdicionarAoCarrinhoParams): Promise<ResultadoAdicionarAoCarrinho> => {
@@ -64,6 +69,8 @@ export function useAdicionarAoCarrinho() {
           santoId: santoId ?? null,
           santoNome: santoNome ?? null,
           fotoUrl: fotoUrl ?? produtoSnapshot?.imagem_principal ?? null,
+          variacaoId: variacaoId ?? null,
+          variacaoRotulo: variacaoRotulo ?? null,
           personalizacao: personalizacao ?? null,
           produto: produtoSnapshot ?? {
             nome: 'Produto',
@@ -96,6 +103,7 @@ export function useAdicionarAoCarrinho() {
           p_quantidade: quantidade,
           p_santo_id: santoId ?? undefined,
           p_personalizacao: personalizacao ?? null,
+          p_variacao_id: variacaoId ?? undefined,
         });
         if (error) throw error;
         return { offline: false };
@@ -126,6 +134,8 @@ export type ItemCarrinho = {
     ativo: boolean;
   };
   santo: { id: string; nome: string } | null;
+  // Variação escolhida; preço e embalagem em `produto` já são os dela.
+  variacao: { id: string; rotulo: string } | null;
   // Foto do santo escolhido (produto_santos.foto_url), quando existir —
   // sem isso, o carrinho mostrava a mesma foto principal pra todo santo.
   fotoUrl: string | null;
@@ -143,9 +153,10 @@ export function useItensCarrinho() {
       const { data, error } = await supabase
         .from('carrinho_itens')
         .select(
-          `id, quantidade, produto_id, santo_id, personalizacao,
+          `id, quantidade, produto_id, santo_id, variacao_id, personalizacao,
            produtos ( id, nome, sku, preco, preco_promocional, imagem_principal, embalagem, ativo ),
-           santos ( id, nome )`,
+           santos ( id, nome ),
+           produto_variacoes ( id, rotulo, preco, preco_promocional, embalagem, imagem_url )`,
         )
         // Filtro explícito: a política do banco deixa o admin enxergar o carrinho
         // de TODOS os clientes (usado no painel), então sem isto o carrinho de um
@@ -159,10 +170,23 @@ export function useItensCarrinho() {
       const fotosPorSanto = await buscarFotosDosSantos(linhas.map((l) => ({ produtoId: l.produto_id, santoId: l.santo_id })));
 
       return linhas.map((linha) => {
-        const produto = linha.produtos as ItemCarrinho['produto'];
+        const base = linha.produtos as ItemCarrinho['produto'];
         const santo = linha.santos as ItemCarrinho['santo'];
-        const fotoUrl = (santo && fotosPorSanto.get(`${linha.produto_id}|${santo.id}`)) || produto.imagem_principal;
-        return { id: linha.id, quantidade: linha.quantidade, produto, santo, fotoUrl, personalizacao: linha.personalizacao };
+        const v = linha.produto_variacoes as { id: string; rotulo: string; preco: number; preco_promocional: number | null; embalagem: number; imagem_url: string | null } | null;
+        // Com variação, preço e mínimo passam a ser os dela.
+        const produto: ItemCarrinho['produto'] = v
+          ? { ...base, preco: Number(v.preco), preco_promocional: v.preco_promocional === null ? null : Number(v.preco_promocional), embalagem: v.embalagem }
+          : base;
+        const fotoUrl = (santo && fotosPorSanto.get(`${linha.produto_id}|${santo.id}`)) || v?.imagem_url || produto.imagem_principal;
+        return {
+          id: linha.id,
+          quantidade: linha.quantidade,
+          produto,
+          santo,
+          variacao: v ? { id: v.id, rotulo: v.rotulo } : null,
+          fotoUrl,
+          personalizacao: linha.personalizacao,
+        };
       });
     },
   });

@@ -91,6 +91,7 @@ export default function CarrinhoScreen() {
       ativo: true,
     },
     santo: item.santoId ? { id: item.santoId, nome: item.santoNome ?? '' } : null,
+    variacao: item.variacaoId ? { id: item.variacaoId, rotulo: item.variacaoRotulo ?? '' } : null,
     fotoUrl: item.fotoUrl,
     personalizacao: item.personalizacao,
     pendente: true,
@@ -265,6 +266,11 @@ function ItemLinha({
         <ThemedText type="smallBold" numberOfLines={2}>
           {item.produto.nome}
         </ThemedText>
+        {item.variacao ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Opção: {item.variacao.rotulo}
+          </ThemedText>
+        ) : null}
         {item.santo ? (
           <ThemedText type="small" themeColor="textSecondary">
             Santo: {item.santo.nome}

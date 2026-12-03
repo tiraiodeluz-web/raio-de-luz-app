@@ -24,6 +24,9 @@ export type ItemCarrinhoOffline = {
   santoId: string | null;
   santoNome: string | null;
   fotoUrl: string | null;
+  // Itens guardados antes das variações existirem não têm estes dois campos.
+  variacaoId?: string | null;
+  variacaoRotulo?: string | null;
   personalizacao: string | null;
   produto: ProdutoSnapshotOffline;
   criadoEm: string;
@@ -106,6 +109,7 @@ export async function sincronizarCarrinhoOffline(queryClient: QueryClient) {
         p_quantidade: item.quantidade,
         p_santo_id: item.santoId ?? undefined,
         p_personalizacao: item.personalizacao ?? null,
+        p_variacao_id: item.variacaoId ?? undefined,
       });
       if (!error) {
         algumSincronizado = true;
@@ -135,7 +139,7 @@ export function itensOfflineParaExibicao(fila: ItemCarrinhoOffline[]) {
   for (const item of fila) {
     // Personalização entra na chave: cada texto é único, nunca deve somar
     // quantidade com outro item igual mas com personalização diferente.
-    const chave = `${item.produtoId}|${item.santoId ?? ''}|${item.personalizacao ?? ''}`;
+    const chave = `${item.produtoId}|${item.santoId ?? ''}|${item.variacaoId ?? ''}|${item.personalizacao ?? ''}`;
     const existente = porChave.get(chave);
     if (existente) {
       porChave.set(chave, { ...existente, quantidade: existente.quantidade + item.quantidade });

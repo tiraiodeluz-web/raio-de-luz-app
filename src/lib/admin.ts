@@ -230,6 +230,7 @@ export type ItemCarrinhoAdmin = {
   quantidade: number;
   produto: { id: string; nome: string; preco: number; preco_promocional: number | null; imagem_principal: string | null };
   santo: { id: string; nome: string } | null;
+  variacao: { id: string; rotulo: string } | null;
   fotoUrl: string | null;
 };
 
@@ -240,7 +241,7 @@ export function useCarrinhoDoCliente(clienteId: string | undefined) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('carrinho_itens')
-        .select(`id, quantidade, produto_id, produtos ( id, nome, preco, preco_promocional, imagem_principal ), santos ( id, nome )`)
+        .select(`id, quantidade, produto_id, produtos ( id, nome, preco, preco_promocional, imagem_principal ), santos ( id, nome ), produto_variacoes ( id, rotulo, preco, preco_promocional )`)
         .eq('usuario_id', clienteId as string)
         .order('criado_em', { ascending: true });
       if (error) throw error;
@@ -249,11 +250,13 @@ export function useCarrinhoDoCliente(clienteId: string | undefined) {
       );
       return (data ?? [])
         .map((linha) => {
-          const produto = linha.produtos as ItemCarrinhoAdmin['produto'] | null;
-          if (!produto) return null;
+          const base = linha.produtos as ItemCarrinhoAdmin['produto'] | null;
+          if (!base) return null;
           const santo = linha.santos as ItemCarrinhoAdmin['santo'];
+          const v = linha.produto_variacoes as { id: string; rotulo: string; preco: number; preco_promocional: number | null } | null;
+          const produto = v ? { ...base, preco: Number(v.preco), preco_promocional: v.preco_promocional === null ? null : Number(v.preco_promocional) } : base;
           const fotoUrl = (santo && fotos.get(`${linha.produto_id}|${santo.id}`)) || produto.imagem_principal;
-          return { id: linha.id, quantidade: linha.quantidade, produto, santo, fotoUrl };
+          return { id: linha.id, quantidade: linha.quantidade, produto, santo, variacao: v ? { id: v.id, rotulo: v.rotulo } : null, fotoUrl };
         })
         .filter((item): item is ItemCarrinhoAdmin => item !== null);
     },

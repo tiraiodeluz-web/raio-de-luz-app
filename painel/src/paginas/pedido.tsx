@@ -50,7 +50,7 @@ export function PaginaPedido() {
         .select(
           `id, numero, criado_em, status, status_alterado_em, subtotal, desconto, desconto_pontos, total, cupom_codigo, observacoes, codigo_rastreio,
            cliente_id, cliente_snapshot, endereco_entrega,
-           pedido_itens ( id, produto_id, sku, produto_nome, santo_nome, quantidade, preco_unitario, subtotal, personalizacao, imagem_url,
+           pedido_itens ( id, produto_id, sku, produto_nome, santo_nome, variacao_nome, quantidade, preco_unitario, subtotal, personalizacao, imagem_url,
              santos ( codigo ), produtos ( catalogos ( nome ) ) )`,
         )
         .eq('id', id as string)
@@ -152,7 +152,7 @@ export function PaginaPedido() {
                         <div className="celula-produto">
                           <Miniatura url={i.imagem_url} />
                           <div>
-                            <div className="nome">{i.produto_id ? <Link to={`/produtos/${i.produto_id}`}>{i.produto_nome}</Link> : i.produto_nome}</div>
+                            <div className="nome">{i.produto_id ? <Link to={`/produtos/${i.produto_id}`}>{i.produto_nome}</Link> : i.produto_nome}{i.variacao_nome ? <strong> · {i.variacao_nome}</strong> : null}</div>
                             <div className="sub">
                               {i.sku}
                               {i.santo_nome ? ` · ${i.santos?.codigo ?? ''} ${i.santo_nome}` : ''}

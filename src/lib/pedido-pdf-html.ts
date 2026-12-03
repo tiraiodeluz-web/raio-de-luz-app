@@ -12,6 +12,7 @@ type ItemPdf = {
   sku: string;
   produto_nome: string;
   santo_nome: string | null;
+  variacao_nome?: string | null;
   quantidade: number;
   preco_unitario: number;
   personalizacao: string | null;
@@ -77,7 +78,7 @@ export function montarHtmlPedido(pedido: PedidoPdf): string {
       <tr class="${indice % 2 === 0 ? 'par' : ''}">
         <td>${escapar(referencia(item))}</td>
         <td class="centro">${escapar(item.quantidade)}</td>
-        <td>${escapar(item.produto_nome)}${
+        <td>${escapar(item.produto_nome)}${item.variacao_nome ? ` <strong>· ${escapar(item.variacao_nome)}</strong>` : ''}${
           item.personalizacao ? `<div class="personalizacao">Personalização: ${escapar(item.personalizacao)}</div>` : ''
         }</td>
         <td>${escapar(textoSanto(item))}</td>
