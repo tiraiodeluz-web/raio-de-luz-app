@@ -34,6 +34,7 @@ export function Estrutura() {
       itens: [
         { para: '/produtos', rotulo: 'Produtos', icone: '📦' },
         { para: '/importar', rotulo: 'Importar planilha', icone: '📥' },
+        { para: '/agrupar-variacoes', rotulo: 'Agrupar variações', icone: '🧩' },
         { para: '/categorias', rotulo: 'Categorias', icone: '🗂️' },
         { para: '/catalogos', rotulo: 'Catálogos', icone: '📚' },
         { para: '/santos', rotulo: 'Santos', icone: '✝️' },

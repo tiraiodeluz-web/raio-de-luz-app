@@ -1459,6 +1459,10 @@ export type Database = {
           itens_indisponiveis: number
         }[]
       }
+      admin_juntar_em_variacoes: {
+        Args: { p_itens: Json; p_nome: string; p_principal: string }
+        Returns: Json
+      }
       admin_vincular_formulario: {
         Args: { p_id: string; p_usuario: string }
         Returns: undefined

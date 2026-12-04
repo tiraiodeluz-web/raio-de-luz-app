@@ -22,6 +22,7 @@ import { PaginaPontos } from './paginas/pontos';
 import { PaginaPedido } from './paginas/pedido';
 import { PaginaPedidos } from './paginas/pedidos';
 import { PaginaProduto } from './paginas/produto';
+import { PaginaAgruparVariacoes } from './paginas/agrupar-variacoes';
 import { PaginaAvaliacoes } from './paginas/avaliacoes';
 import { PaginaProdutos } from './paginas/produtos';
 import { PaginaRelatorios } from './paginas/relatorios';
@@ -73,6 +74,7 @@ export function App() {
             </Suspense>
           }
         />
+        <Route path="agrupar-variacoes" element={<PaginaAgruparVariacoes />} />
         <Route path="categorias" element={<PaginaCategorias />} />
         <Route path="catalogos" element={<PaginaCatalogos />} />
         <Route path="santos" element={<PaginaSantos />} />
