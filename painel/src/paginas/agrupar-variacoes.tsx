@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
 
 import { useAvisar } from '../componentes/avisos';
-import { Botao, CabecalhoPagina, Caixa, CaixaErro, Carregando, Cartao, Entrada, Etiqueta, Miniatura, Vazio } from '../componentes/ui';
+import { Abas, Botao, CabecalhoPagina, Caixa, CaixaErro, Carregando, Cartao, Entrada, Etiqueta, Miniatura, Vazio } from '../componentes/ui';
 import { buscarTodos } from '../lib/buscar-todos';
 import { mensagemErro } from '../lib/erros';
 import { numero, reais } from '../lib/formato';
@@ -48,6 +49,7 @@ function sugerir(produtos: Produto[]): Pick<Familia, 'nome' | 'rotulos' | 'forte
 export function PaginaAgruparVariacoes() {
   const avisar = useAvisar();
   const queryClient = useQueryClient();
+  const [aba, setAba] = useState<'sugestoes' | 'agrupados'>('sugestoes');
   const [busca, setBusca] = useState('');
   const [soFortes, setSoFortes] = useState(true);
   const [limite, setLimite] = useState(15);
@@ -91,7 +93,16 @@ export function PaginaAgruparVariacoes() {
         titulo="Agrupar variações"
         descricao="Produtos que hoje aparecem separados (ex.: AD.050-4, AD.050-5, AD.050-6) viram UM produto com opções de tamanho ou modelo. Confira o nome de cada opção e toque em Juntar."
       />
-      <div className="filtros">
+      <Abas
+        ativa={aba}
+        aoMudar={setAba}
+        abas={[
+          { chave: 'sugestoes', rotulo: 'Sugestões para agrupar' },
+          { chave: 'agrupados', rotulo: 'Já agrupados' },
+        ]}
+      />
+      {aba === 'agrupados' ? <JaAgrupados /> : null}
+      <div className="filtros" style={aba === 'agrupados' ? { display: 'none' } : undefined}>
         <label className="campo busca">
           <span>Buscar</span>
           <Entrada placeholder="Código ou nome" value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -99,7 +110,7 @@ export function PaginaAgruparVariacoes() {
         <Caixa marcado={soFortes} aoMudar={setSoFortes} rotulo="Só sugestões com nome parecido" />
       </div>
 
-      {consulta.isLoading ? (
+      {aba === 'agrupados' ? null : consulta.isLoading ? (
         <Carregando />
       ) : consulta.error ? (
         <CaixaErro erro={consulta.error} tentarDeNovo={() => consulta.refetch()} />
@@ -239,5 +250,124 @@ function CartaoFamilia({ familia, aoJuntar, avisar }: { familia: Familia; aoJunt
         </div>
       </div>
     </Cartao>
+  );
+}
+
+type Agrupado = {
+  id: string;
+  sku: string;
+  nome: string;
+  imagem_principal: string | null;
+  produto_variacoes: { id: string; rotulo: string; sku: string | null; preco_efetivo: number | null; preco: number; embalagem: number; ordem: number; ativo: boolean }[];
+};
+
+// Produtos que já têm opções: ver, editar (na ficha do produto) ou desagrupar de volta.
+function JaAgrupados() {
+  const avisar = useAvisar();
+  const queryClient = useQueryClient();
+  const [busca, setBusca] = useState('');
+  const [ocupado, setOcupado] = useState<string | null>(null);
+
+  const consulta = useQuery({
+    queryKey: ['ja-agrupados'],
+    queryFn: () =>
+      buscarTodos<Agrupado>((de, ate) =>
+        supabase
+          .from('produtos')
+          .select('id, sku, nome, imagem_principal, produto_variacoes ( id, rotulo, sku, preco, preco_efetivo, embalagem, ordem, ativo )')
+          .eq('ativo', true)
+          .eq('tem_variacoes', true)
+          .order('sku')
+          .range(de, ate),
+      ),
+  });
+
+  const termo = norm(busca);
+  const lista = (consulta.data ?? []).filter((p) => !termo || norm(`${p.sku} ${p.nome} ${p.produto_variacoes.map((v) => `${v.rotulo} ${v.sku ?? ''}`).join(' ')}`).includes(termo));
+
+  async function desagrupar(p: Agrupado) {
+    if (!confirm(`Desagrupar "${p.nome}"?\n\nCada opção volta a ser um produto separado quando o produto antigo ainda existir.`)) return;
+    setOcupado(p.id);
+    try {
+      for (const v of p.produto_variacoes) {
+        const { error } = await supabase.rpc('admin_separar_variacao', { p_variacao: v.id });
+        if (error) throw error;
+      }
+      avisar('Produto desagrupado.', 'sucesso');
+      queryClient.invalidateQueries({ queryKey: ['ja-agrupados'] });
+      queryClient.invalidateQueries({ queryKey: ['agrupar-variacoes'] });
+      queryClient.invalidateQueries({ queryKey: ['produtos'] });
+    } catch (e) {
+      avisar(mensagemErro(e), 'erro');
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  return (
+    <div className="pilha g">
+      <label className="campo busca">
+        <span>Buscar</span>
+        <Entrada placeholder="Código, nome ou opção" value={busca} onChange={(e) => setBusca(e.target.value)} />
+      </label>
+      {consulta.isLoading ? (
+        <Carregando />
+      ) : consulta.error ? (
+        <CaixaErro erro={consulta.error} tentarDeNovo={() => consulta.refetch()} />
+      ) : lista.length === 0 ? (
+        <Vazio icone="🧩" titulo="Nenhum produto agrupado" />
+      ) : (
+        <Cartao semCorpo>
+          <div className="tabela-caixa">
+            <table className="tabela">
+              <thead>
+                <tr>
+                  <th>Produto</th>
+                  <th>Opções</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {lista.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <div className="celula-produto">
+                        <Miniatura url={p.imagem_principal} />
+                        <div>
+                          <div className="nome">
+                            <Link to={`/produtos/${p.id}`}>{p.nome}</Link>
+                          </div>
+                          <div className="sub">{p.sku}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="pequeno">
+                      {[...p.produto_variacoes]
+                        .sort((a, b) => a.ordem - b.ordem)
+                        .map((v) => (
+                          <div key={v.id} style={v.ativo ? undefined : { opacity: 0.5 }}>
+                            <strong>{v.rotulo}</strong> · {reais(v.preco_efetivo ?? v.preco)} · mín. {v.embalagem}
+                            {v.sku ? <span className="texto-3"> · {v.sku}</span> : null}
+                          </div>
+                        ))}
+                    </td>
+                    <td>
+                      <div className="linha" style={{ flexWrap: 'nowrap' }}>
+                        <Link className="botao pequeno" to={`/produtos/${p.id}`}>
+                          Editar opções
+                        </Link>
+                        <Botao pequeno variante="perigo" carregando={ocupado === p.id} onClick={() => desagrupar(p)}>
+                          Desagrupar
+                        </Botao>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Cartao>
+      )}
+    </div>
   );
 }

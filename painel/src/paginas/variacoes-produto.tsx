@@ -2,9 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
 import { useAvisar } from '../componentes/avisos';
-import { Botao, Cartao, Entrada, Interruptor } from '../componentes/ui';
+import { Botao, Cartao, Entrada, Interruptor, Miniatura } from '../componentes/ui';
 import { mensagemErro } from '../lib/erros';
-import { lerNumero } from '../lib/formato';
+import { lerNumero, reais } from '../lib/formato';
 import { supabase } from '../lib/supabase';
 
 type Linha = {
@@ -67,8 +67,9 @@ export function VariacoesProduto({ produtoId }: { produtoId: string }) {
     }
     setSalvando(true);
     try {
-      if (removidos.length) {
-        const { error } = await supabase.from('produto_variacoes').delete().in('id', removidos);
+      // Remover uma opção que veio de outro produto devolve esse produto à vitrine.
+      for (const idRemovida of removidos) {
+        const { error } = await supabase.rpc('admin_separar_variacao', { p_variacao: idRemovida });
         if (error) throw error;
       }
       for (const [ordem, l] of linhas.entries()) {
@@ -152,7 +153,88 @@ export function VariacoesProduto({ produtoId }: { produtoId: string }) {
             Salvar opções
           </Botao>
         </div>
+        <AdicionarProdutoComoOpcao produtoId={produtoId} temOpcoes={linhas.some((l) => l.id)} aoAdicionar={() => queryClient.invalidateQueries({ queryKey: ['variacoes-painel', produtoId] })} />
       </div>
     </Cartao>
+  );
+}
+
+type Candidato = { id: string; sku: string; nome: string; preco: number; preco_efetivo: number | null; embalagem: number; imagem_principal: string | null };
+
+// Procura QUALQUER produto (de qualquer código) e junta como mais uma opção deste produto.
+// Ex.: no TC.101, adicionar o TC.107 como "Dourado".
+function AdicionarProdutoComoOpcao({ produtoId, temOpcoes, aoAdicionar }: { produtoId: string; temOpcoes: boolean; aoAdicionar: () => void }) {
+  const avisar = useAvisar();
+  const queryClient = useQueryClient();
+  const [busca, setBusca] = useState('');
+  const [rotulos, setRotulos] = useState<Record<string, string>>({});
+  const [minhaOpcao, setMinhaOpcao] = useState('');
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const termo = busca.trim().replace(/[,()%*]/g, ' ').trim();
+
+  const resultados = useQuery({
+    queryKey: ['candidatos-variacao', produtoId, termo],
+    enabled: termo.length >= 2,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('produtos')
+        .select('id, sku, nome, preco, preco_efetivo, embalagem, imagem_principal')
+        .eq('ativo', true)
+        .eq('tem_variacoes', false)
+        .neq('id', produtoId)
+        .or(`sku.ilike.%${termo}%,nome.ilike.%${termo}%`)
+        .order('sku')
+        .limit(8);
+      if (error) throw error;
+      return data as Candidato[];
+    },
+  });
+
+  async function adicionar(c: Candidato) {
+    const rotulo = (rotulos[c.id] ?? '').trim();
+    if (!rotulo) return avisar('Dê um nome para a opção (ex.: Dourado).', 'erro');
+    if (!temOpcoes && !minhaOpcao.trim()) return avisar('Dê também um nome para a opção deste produto (ex.: Prateado).', 'erro');
+    if (!confirm(`Adicionar ${c.sku} como opção "${rotulo}"?\n\n${c.sku} deixa de aparecer separado na loja.`)) return;
+    setOcupado(c.id);
+    const itens = [{ produto_id: c.id, rotulo }, ...(temOpcoes ? [] : [{ produto_id: produtoId, rotulo: minhaOpcao.trim() }])];
+    const { error } = await supabase.rpc('admin_juntar_em_variacoes', { p_principal: produtoId, p_nome: '', p_itens: itens });
+    setOcupado(null);
+    if (error) return avisar(mensagemErro(error), 'erro');
+    avisar(`${c.sku} agora é uma opção deste produto.`, 'sucesso');
+    setBusca('');
+    setRotulos({});
+    queryClient.invalidateQueries({ queryKey: ['produto', produtoId] });
+    queryClient.invalidateQueries({ queryKey: ['produtos'] });
+    aoAdicionar();
+  }
+
+  return (
+    <div className="pilha" style={{ borderTop: '1px solid var(--borda)', paddingTop: 12 }}>
+      <strong>Adicionar outro produto como opção</strong>
+      <p className="texto-3 pequeno">Procure pelo código ou nome (de qualquer família, ex.: TC.107) e dê um nome para a opção. Salve antes as mudanças acima.</p>
+      {!temOpcoes ? (
+        <label className="campo">
+          <span>Nome da opção deste produto</span>
+          <Entrada value={minhaOpcao} onChange={(e) => setMinhaOpcao(e.target.value)} placeholder="Ex.: Prateado" />
+        </label>
+      ) : null}
+      <Entrada value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Código ou nome do produto a juntar" />
+      {termo.length >= 2 && resultados.data?.length === 0 ? <p className="texto-3">Nenhum produto encontrado (só aparecem produtos ativos e sem opções próprias).</p> : null}
+      {(resultados.data ?? []).map((c) => (
+        <div key={c.id} className="linha" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <Miniatura url={c.imagem_principal} />
+          <div style={{ flex: '2 1 180px' }}>
+            <div className="nome">{c.nome}</div>
+            <div className="sub">
+              {c.sku} · {reais(c.preco_efetivo ?? c.preco)} · mín. {c.embalagem}
+            </div>
+          </div>
+          <Entrada style={{ flex: '1 1 140px' }} value={rotulos[c.id] ?? ''} onChange={(e) => setRotulos((r) => ({ ...r, [c.id]: e.target.value }))} placeholder="Nome da opção" />
+          <Botao pequeno variante="primario" carregando={ocupado === c.id} onClick={() => adicionar(c)}>
+            Adicionar
+          </Botao>
+        </div>
+      ))}
+    </div>
   );
 }
