@@ -66,7 +66,11 @@ export function Estrutura() {
       ],
     },
   ];
-  const grupos = ehVendedora ? gruposVendedora : gruposAdmin;
+  // Catálogo (ex.: gráfica): só o grupo Catálogo, sem o ícone do app.
+  const gruposCatalogo = gruposAdmin
+    .filter((g) => g.titulo === 'Catálogo')
+    .map((g) => ({ ...g, itens: g.itens.filter((i) => i.para !== '/icone') }));
+  const grupos = ehVendedora ? gruposVendedora : perfil?.tipo === 'catalogo' ? gruposCatalogo : gruposAdmin;
 
   return (
     <div className="estrutura">
@@ -76,7 +80,7 @@ export function Estrutura() {
           <img src="./logo.png" alt="" />
           <div>
             <strong>Raio de Luz</strong>
-            <span>{ehVendedora ? 'Painel da vendedora' : 'Painel administrativo'}</span>
+            <span>{ehVendedora ? 'Painel da vendedora' : perfil?.tipo === 'catalogo' ? 'Painel do catálogo' : 'Painel administrativo'}</span>
           </div>
         </div>
         <nav>

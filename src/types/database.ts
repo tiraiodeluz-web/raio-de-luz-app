@@ -1776,7 +1776,7 @@ export type Database = {
         | "enviado"
         | "entregue"
         | "cancelado"
-      tipo_usuario: "admin" | "cliente" | "vendedora"
+      tipo_usuario: "admin" | "cliente" | "vendedora" | "catalogo"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1913,7 +1913,7 @@ export const Constants = {
         "entregue",
         "cancelado",
       ],
-      tipo_usuario: ["admin", "cliente", "vendedora"],
+      tipo_usuario: ["admin", "cliente", "vendedora", "catalogo"],
     },
   },
 } as const

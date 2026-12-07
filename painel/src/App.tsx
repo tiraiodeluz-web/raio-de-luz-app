@@ -34,7 +34,35 @@ export function App() {
   const { session, perfil, carregando } = useSessao();
 
   if (carregando) return <Carregando texto="Abrindo o painel..." />;
-  if (!session || (perfil?.tipo !== 'admin' && perfil?.tipo !== 'vendedora')) return <PaginaLogin />;
+  if (!session || (perfil?.tipo !== 'admin' && perfil?.tipo !== 'vendedora' && perfil?.tipo !== 'catalogo')) return <PaginaLogin />;
+
+  // Catálogo (ex.: gráfica): só o que está no menu Catálogo do painel.
+  if (perfil.tipo === 'catalogo') {
+    return (
+      <Routes>
+        <Route element={<Estrutura />}>
+          <Route index element={<Navigate to="/produtos" replace />} />
+          <Route path="produtos" element={<PaginaProdutos />} />
+          <Route path="produtos/:id" element={<PaginaProduto />} />
+          <Route
+            path="importar"
+            element={
+              <Suspense fallback={<Carregando />}>
+                <PaginaImportar />
+              </Suspense>
+            }
+          />
+          <Route path="agrupar-variacoes" element={<PaginaAgruparVariacoes />} />
+          <Route path="categorias" element={<PaginaCategorias />} />
+          <Route path="catalogos" element={<PaginaCatalogos />} />
+          <Route path="santos" element={<PaginaSantos />} />
+          <Route path="kits" element={<PaginaKits />} />
+          <Route path="banners" element={<PaginaBanners />} />
+          <Route path="*" element={<Navigate to="/produtos" replace />} />
+        </Route>
+      </Routes>
+    );
+  }
 
   // Vendedora: só consulta os clientes dela (clientes, pedidos e carrinhos abandonados).
   if (perfil.tipo === 'vendedora') {

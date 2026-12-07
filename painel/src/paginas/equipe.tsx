@@ -235,6 +235,7 @@ export function PaginaEquipe() {
           )}
         </Cartao>
         <VendedorasEquipe />
+        <VendedorasEquipe tipo="catalogo" />
 
         {verIa ? (
           <Modal titulo={`Conversas com a RDL AI · ${verIa.nome}`} aoFechar={() => setVerIa(null)} largo>

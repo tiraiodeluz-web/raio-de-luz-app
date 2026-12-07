@@ -13,10 +13,11 @@ import { useVendedoras, type Vendedora } from '../lib/vendedoras';
 
 // Contas de vendedora: cada uma só enxerga (no painel e no app) os clientes
 // que você atribuir a ela na ficha do cliente. Só consulta, não altera nada.
-export function VendedorasEquipe() {
+export function VendedorasEquipe({ tipo = 'vendedora' }: { tipo?: 'vendedora' | 'catalogo' }) {
+  const ehCatalogo = tipo === 'catalogo';
   const avisar = useAvisar();
   const queryClient = useQueryClient();
-  const vendedoras = useVendedoras();
+  const vendedoras = useVendedoras(tipo);
   const lista = vendedoras.data ?? [];
   const emails = useEmails(lista.map((v) => v.id)).data ?? {};
   const [criando, setCriando] = useState(false);
@@ -35,19 +36,22 @@ export function VendedorasEquipe() {
   });
 
   async function tirarAcesso(v: Vendedora) {
-    if (!confirm(`Tirar o acesso de vendedora de ${v.nome}? Os clientes dela ficam sem vendedora e ela deixa de entrar no painel.`)) return;
-    const { error: e1 } = await supabase.from('perfis').update({ vendedora_id: null }).eq('vendedora_id', v.id);
-    if (e1) return avisar(mensagemErro(e1), 'erro');
+    if (!confirm(ehCatalogo ? `Tirar o acesso de ${v.nome}? Ele deixa de entrar no painel.` : `Tirar o acesso de vendedora de ${v.nome}? Os clientes dela ficam sem vendedora e ela deixa de entrar no painel.`)) return;
+    if (!ehCatalogo) {
+      const { error: e1 } = await supabase.from('perfis').update({ vendedora_id: null }).eq('vendedora_id', v.id);
+      if (e1) return avisar(mensagemErro(e1), 'erro');
+    }
     const { error: e2 } = await supabase.from('perfis').update({ tipo: 'cliente' }).eq('id', v.id);
     if (e2) return avisar(mensagemErro(e2), 'erro');
-    avisar(`${v.nome} não é mais vendedora`, 'sucesso');
+    avisar(`${v.nome} não tem mais esse acesso`, 'sucesso');
     queryClient.invalidateQueries({ queryKey: ['vendedoras-painel'] });
+    queryClient.invalidateQueries({ queryKey: ['acessos-catalogo-painel'] });
     queryClient.invalidateQueries({ queryKey: ['clientes-painel'] });
   }
 
   return (
     <>
-      <Cartao titulo="Vendedoras" acoes={<Botao variante="primario" onClick={() => setCriando(true)}>+ Nova vendedora</Botao>} semCorpo>
+      <Cartao titulo={ehCatalogo ? 'Acesso ao catálogo (ex.: gráfica)' : 'Vendedoras'} acoes={<Botao variante="primario" onClick={() => setCriando(true)}>{ehCatalogo ? '+ Novo acesso' : '+ Nova vendedora'}</Botao>} semCorpo>
         {vendedoras.isLoading ? (
           <Carregando />
         ) : vendedoras.error ? (
@@ -58,11 +62,17 @@ export function VendedorasEquipe() {
           <Tabela
             linhas={lista}
             chaveLinha={(v) => v.id}
-            vazio={<Vazio icone="🧑‍💼" titulo="Nenhuma vendedora ainda">Crie o acesso e depois atribua os clientes dela na ficha de cada cliente.</Vazio>}
+            vazio={
+              ehCatalogo ? (
+                <Vazio icone="🖨️" titulo="Nenhum acesso de catálogo ainda">Crie o acesso: a pessoa só vê Produtos, Importar planilha, Agrupar variações, Categorias, Catálogos, Santos, Kits e Banners.</Vazio>
+              ) : (
+                <Vazio icone="🧑‍💼" titulo="Nenhuma vendedora ainda">Crie o acesso e depois atribua os clientes dela na ficha de cada cliente.</Vazio>
+              )
+            }
             colunas={[
               { chave: 'nome', titulo: 'Nome', ordenar: (v) => v.nome, celula: (v) => <span className="forte">{v.nome}</span> },
               { chave: 'email', titulo: 'E-mail de login', celula: (v) => emails[v.id] ?? '—' },
-              { chave: 'clientes', titulo: 'Clientes', classe: 'num', celula: (v) => contagem.data?.[v.id] ?? 0 },
+              ...(ehCatalogo ? [] : [{ chave: 'clientes', titulo: 'Clientes', classe: 'num', celula: (v: Vendedora) => contagem.data?.[v.id] ?? 0 }]),
               {
                 chave: 'acesso',
                 titulo: 'Último acesso',
@@ -92,13 +102,13 @@ export function VendedorasEquipe() {
           />
         )}
       </Cartao>
-      {criando ? <ModalNovaVendedora aoFechar={() => setCriando(false)} /> : null}
+      {criando ? <ModalNovaVendedora tipo={tipo} aoFechar={() => setCriando(false)} /> : null}
       {alterando ? <ModalAlterar alvo={alterando} aoFechar={() => setAlterando(null)} /> : null}
     </>
   );
 }
 
-function ModalNovaVendedora({ aoFechar }: { aoFechar: () => void }) {
+function ModalNovaVendedora({ tipo, aoFechar }: { tipo: 'vendedora' | 'catalogo'; aoFechar: () => void }) {
   const [f, setF] = useState({ nome: '', email: '', senha: '' });
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -110,9 +120,10 @@ function ModalNovaVendedora({ aoFechar }: { aoFechar: () => void }) {
     setErro(null);
     setSalvando(true);
     try {
-      await chamarAdminUsuarios({ acao: 'criar_vendedora', ...f });
-      avisar('Acesso de vendedora criado. Já pode entrar no app e no painel com esse e-mail e senha.', 'sucesso');
+      await chamarAdminUsuarios({ acao: 'criar_acesso', tipo, ...f });
+      avisar(tipo === 'catalogo' ? 'Acesso criado. Já pode entrar no painel com esse e-mail e senha.' : 'Acesso de vendedora criado. Já pode entrar no app e no painel com esse e-mail e senha.', 'sucesso');
       queryClient.invalidateQueries({ queryKey: ['vendedoras-painel'] });
+      queryClient.invalidateQueries({ queryKey: ['acessos-catalogo-painel'] });
       queryClient.invalidateQueries({ queryKey: ['emails-usuarios'] });
       aoFechar();
     } catch (e) {
@@ -124,7 +135,7 @@ function ModalNovaVendedora({ aoFechar }: { aoFechar: () => void }) {
 
   return (
     <Modal
-      titulo="Nova vendedora"
+      titulo={tipo === 'catalogo' ? 'Novo acesso ao catálogo' : 'Nova vendedora'}
       aoFechar={aoFechar}
       rodape={
         <>
