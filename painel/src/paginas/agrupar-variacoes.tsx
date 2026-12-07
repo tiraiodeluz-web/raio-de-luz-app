@@ -49,7 +49,7 @@ function sugerir(produtos: Produto[]): Pick<Familia, 'nome' | 'rotulos' | 'forte
 export function PaginaAgruparVariacoes() {
   const avisar = useAvisar();
   const queryClient = useQueryClient();
-  const [aba, setAba] = useState<'sugestoes' | 'agrupados'>('sugestoes');
+  const [aba, setAba] = useState<'sugestoes' | 'criar' | 'agrupados'>('sugestoes');
   const [busca, setBusca] = useState('');
   const [soFortes, setSoFortes] = useState(true);
   const [limite, setLimite] = useState(15);
@@ -98,11 +98,13 @@ export function PaginaAgruparVariacoes() {
         aoMudar={setAba}
         abas={[
           { chave: 'sugestoes', rotulo: 'Sugestões para agrupar' },
+          { chave: 'criar', rotulo: '+ Criar agrupamento' },
           { chave: 'agrupados', rotulo: 'Já agrupados' },
         ]}
       />
       {aba === 'agrupados' ? <JaAgrupados /> : null}
-      <div className="filtros" style={aba === 'agrupados' ? { display: 'none' } : undefined}>
+      {aba === 'criar' ? <CriarAgrupamento /> : null}
+      <div className="filtros" style={aba !== 'sugestoes' ? { display: 'none' } : undefined}>
         <label className="campo busca">
           <span>Buscar</span>
           <Entrada placeholder="Código ou nome" value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -110,7 +112,7 @@ export function PaginaAgruparVariacoes() {
         <Caixa marcado={soFortes} aoMudar={setSoFortes} rotulo="Só sugestões com nome parecido" />
       </div>
 
-      {aba === 'agrupados' ? null : consulta.isLoading ? (
+      {aba !== 'sugestoes' ? null : consulta.isLoading ? (
         <Carregando />
       ) : consulta.error ? (
         <CaixaErro erro={consulta.error} tentarDeNovo={() => consulta.refetch()} />
@@ -367,6 +369,193 @@ function JaAgrupados() {
             </table>
           </div>
         </Cartao>
+      )}
+    </div>
+  );
+}
+
+type Candidato = Produto & { tem_variacoes: boolean };
+
+// Escolhe QUALQUER produtos (de qualquer código) e cria um agrupamento novo, ou junta a um que já existe.
+function CriarAgrupamento() {
+  const avisar = useAvisar();
+  const queryClient = useQueryClient();
+  const [busca, setBusca] = useState('');
+  const [escolhidos, setEscolhidos] = useState<Candidato[]>([]);
+  const [rotulos, setRotulos] = useState<Record<string, string>>({});
+  const [nome, setNome] = useState('');
+  const [principalId, setPrincipalId] = useState<string | null>(null);
+  const [juntando, setJuntando] = useState(false);
+  const termo = busca.trim().replace(/[,()%*]/g, ' ').trim();
+
+  const resultados = useQuery({
+    queryKey: ['criar-agrupamento-busca', termo],
+    enabled: termo.length >= 2,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('produtos')
+        .select('id, sku, nome, preco, preco_efetivo, embalagem, imagem_principal, personalizavel, tem_variacoes')
+        .eq('ativo', true)
+        .or(`sku.ilike.%${termo}%,nome.ilike.%${termo}%`)
+        .order('sku')
+        .limit(12);
+      if (error) throw error;
+      return data as Candidato[];
+    },
+  });
+
+  const jaAgrupados = escolhidos.filter((p) => p.tem_variacoes);
+  const principalExistente = jaAgrupados.length === 1 ? jaAgrupados[0] : null;
+  const principal = principalExistente ?? escolhidos.find((p) => p.id === principalId) ?? escolhidos[0] ?? null;
+  const aAdicionar = principalExistente ? escolhidos.filter((p) => p.id !== principalExistente.id) : escolhidos;
+
+  function adicionar(p: Candidato) {
+    if (escolhidos.some((e) => e.id === p.id)) return;
+    setEscolhidos((l) => [...l, p]);
+  }
+  function remover(id: string) {
+    setEscolhidos((l) => l.filter((p) => p.id !== id));
+  }
+  function sugerirNomes() {
+    const s = sugerir(escolhidos.filter((p) => !p.tem_variacoes));
+    setRotulos((r) => ({ ...s.rotulos, ...Object.fromEntries(Object.entries(r).filter(([, v]) => v.trim())) }));
+    if (!principalExistente && !nome.trim()) setNome(s.nome);
+  }
+
+  async function criar() {
+    if (jaAgrupados.length > 1) return avisar('Só pode haver um produto que já tem opções. Desagrupe os outros antes.', 'erro');
+    if (!principal) return avisar('Escolha os produtos.', 'erro');
+    if (principalExistente ? aAdicionar.length < 1 : aAdicionar.length < 2) return avisar(principalExistente ? 'Escolha pelo menos 1 produto para adicionar.' : 'Escolha pelo menos 2 produtos.', 'erro');
+    if (aAdicionar.some((p) => !rotulos[p.id]?.trim())) return avisar('Dê um nome para cada opção (ex.: Pequeno).', 'erro');
+    if (!principalExistente && !nome.trim()) return avisar('Informe o nome do produto.', 'erro');
+    if (!confirm(`${principalExistente ? `Adicionar ${aAdicionar.length} produto(s) a "${principalExistente.nome}"` : `Criar o agrupamento "${nome.trim()}" com ${aAdicionar.length} opções`}?\n\nO produto principal é ${principal.sku}. Os outros ficam desativados na loja.`)) return;
+    setJuntando(true);
+    const { data, error } = await supabase.rpc('admin_juntar_em_variacoes', {
+      p_principal: principal.id,
+      p_nome: principalExistente ? '' : nome.trim(),
+      p_itens: aAdicionar.map((p) => ({ produto_id: p.id, rotulo: rotulos[p.id].trim() })),
+    });
+    setJuntando(false);
+    if (error) return avisar(mensagemErro(error), 'erro');
+    const r = data as { variacoes: number; carrinhos: number; kits: number };
+    avisar(`Pronto: ${r.variacoes} opção(ões) em ${principal.sku}.${r.kits ? ` Atenção: ${r.kits} item(ns) de kit usavam produtos desativados.` : ''}`, 'sucesso');
+    setEscolhidos([]);
+    setRotulos({});
+    setNome('');
+    setBusca('');
+    queryClient.invalidateQueries({ queryKey: ['agrupar-variacoes'] });
+    queryClient.invalidateQueries({ queryKey: ['ja-agrupados'] });
+    queryClient.invalidateQueries({ queryKey: ['produtos'] });
+  }
+
+  return (
+    <div className="pilha g">
+      <Cartao titulo="1. Procure e escolha os produtos">
+        <div className="pilha">
+          <Entrada value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Código ou nome (ex.: TC.101, terço pérola)" />
+          {termo.length >= 2 && resultados.data?.length === 0 ? <p className="texto-3">Nenhum produto ativo encontrado.</p> : null}
+          {(resultados.data ?? []).map((p) => {
+            const ja = escolhidos.some((e) => e.id === p.id);
+            return (
+              <div key={p.id} className="linha" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <Miniatura url={p.imagem_principal} />
+                <div style={{ flex: '2 1 200px' }}>
+                  <div className="nome">{p.nome}</div>
+                  <div className="sub">
+                    {p.sku} · {reais(p.preco_efetivo ?? p.preco)} · mín. {p.embalagem}
+                    {p.personalizavel ? ' · tem santos' : ''}
+                  </div>
+                </div>
+                {p.tem_variacoes ? <Etiqueta tom="info">já tem opções</Etiqueta> : null}
+                <Botao pequeno variante={ja ? undefined : 'primario'} disabled={ja} onClick={() => adicionar(p)}>
+                  {ja ? 'Escolhido' : 'Escolher'}
+                </Botao>
+              </div>
+            );
+          })}
+        </div>
+      </Cartao>
+
+      {escolhidos.length > 0 ? (
+        <Cartao
+          titulo="2. Dê o nome de cada opção"
+          acoes={
+            <Botao pequeno onClick={sugerirNomes}>
+              Sugerir nomes
+            </Botao>
+          }>
+          <div className="pilha">
+            {jaAgrupados.length > 1 ? <div className="caixa-erro">Há mais de um produto que já tem opções. Tire um deles ou desagrupe (aba "Já agrupados").</div> : null}
+            {principalExistente ? (
+              <p className="texto-2 pequeno">
+                Os outros produtos serão adicionados como novas opções de <strong>{principalExistente.nome}</strong> ({principalExistente.sku}).
+              </p>
+            ) : (
+              <label className="campo">
+                <span>Nome do produto (como aparece no app)</span>
+                <Entrada value={nome} onChange={(e) => setNome(e.target.value)} />
+              </label>
+            )}
+            <div className="tabela-caixa">
+              <table className="tabela">
+                <thead>
+                  <tr>
+                    {principalExistente ? null : <th>Principal</th>}
+                    <th>Produto</th>
+                    <th className="num">Preço</th>
+                    <th className="num">Mín.</th>
+                    <th>Nome da opção</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {escolhidos.map((p) => {
+                    const ehPrincipalExistente = principalExistente?.id === p.id;
+                    return (
+                      <tr key={p.id}>
+                        {principalExistente ? null : (
+                          <td>
+                            <input type="radio" name="principal" checked={principal?.id === p.id} onChange={() => setPrincipalId(p.id)} title="Produto principal" />
+                          </td>
+                        )}
+                        <td>
+                          <div className="celula-produto">
+                            <Miniatura url={p.imagem_principal} />
+                            <div>
+                              <div className="nome">{p.nome}</div>
+                              <div className="sub">{p.sku}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="num">{reais(p.preco_efetivo ?? p.preco)}</td>
+                        <td className="num">{p.embalagem}</td>
+                        <td>
+                          {ehPrincipalExistente ? (
+                            <span className="texto-3">já tem opções</span>
+                          ) : (
+                            <Entrada value={rotulos[p.id] ?? ''} onChange={(e) => setRotulos((r) => ({ ...r, [p.id]: e.target.value }))} placeholder="Ex.: Dourado" />
+                          )}
+                        </td>
+                        <td>
+                          <Botao pequeno variante="fantasma" onClick={() => remover(p.id)}>
+                            Tirar
+                          </Botao>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <Botao variante="primario" carregando={juntando} onClick={criar}>
+                {principalExistente ? 'Adicionar ao agrupamento' : 'Criar agrupamento'}
+              </Botao>
+            </div>
+          </div>
+        </Cartao>
+      ) : (
+        <Vazio icone="🧩" titulo="Escolha pelo menos 2 produtos">Procure acima. Se escolher um que já tem opções, os outros entram nele como novas opções.</Vazio>
       )}
     </div>
   );
