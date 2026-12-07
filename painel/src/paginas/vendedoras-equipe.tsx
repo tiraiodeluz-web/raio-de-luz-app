@@ -5,7 +5,8 @@ import { useAvisar } from '../componentes/avisos';
 import { Tabela } from '../componentes/tabela';
 import { Botao, Campo, CaixaErro, Carregando, Cartao, Entrada, Modal, Vazio } from '../componentes/ui';
 import { mensagemErro } from '../lib/erros';
-import { data } from '../lib/formato';
+import { estaOnline } from '../lib/dados';
+import { data, relativo } from '../lib/formato';
 import { supabase } from '../lib/supabase';
 import { chamarAdminUsuarios, useEmails } from '../lib/usuarios';
 import { useVendedoras, type Vendedora } from '../lib/vendedoras';
@@ -62,6 +63,12 @@ export function VendedorasEquipe() {
               { chave: 'nome', titulo: 'Nome', ordenar: (v) => v.nome, celula: (v) => <span className="forte">{v.nome}</span> },
               { chave: 'email', titulo: 'E-mail de login', celula: (v) => emails[v.id] ?? '—' },
               { chave: 'clientes', titulo: 'Clientes', classe: 'num', celula: (v) => contagem.data?.[v.id] ?? 0 },
+              {
+                chave: 'acesso',
+                titulo: 'Último acesso',
+                ordenar: (v) => v.ultimo_acesso,
+                celula: (v) => <span className="sem-quebra">{estaOnline(v.ultimo_acesso) ? <strong style={{ color: 'var(--sucesso)' }}>online agora</strong> : relativo(v.ultimo_acesso)}</span>,
+              },
               { chave: 'desde', titulo: 'Criada em', celula: (v) => data(v.criado_em) },
               {
                 chave: 'acoes',

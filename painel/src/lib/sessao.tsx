@@ -49,6 +49,17 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
       });
   }, [usuarioId]);
 
+  // O painel também conta como acesso: marca "último acesso" ao abrir e a cada 4 minutos com a aba aberta.
+  useEffect(() => {
+    if (!usuarioId) return;
+    const marcar = () => void supabase.from('perfis').update({ ultimo_acesso: new Date().toISOString() }).eq('id', usuarioId).then(() => {});
+    marcar();
+    const intervalo = setInterval(() => {
+      if (document.visibilityState === 'visible') marcar();
+    }, 4 * 60 * 1000);
+    return () => clearInterval(intervalo);
+  }, [usuarioId]);
+
   async function sair() {
     await supabase.auth.signOut();
   }

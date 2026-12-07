@@ -3,15 +3,17 @@ import { useState } from 'react';
 
 import { useAvisar } from '../componentes/avisos';
 import { Tabela } from '../componentes/tabela';
-import { Botao, CabecalhoPagina, Campo, CaixaErro, Carregando, Cartao, Entrada, Etiqueta, Vazio } from '../componentes/ui';
+import { Botao, CabecalhoPagina, Campo, CaixaErro, Carregando, Cartao, Entrada, Etiqueta, Modal, Vazio } from '../componentes/ui';
 import { mensagemErro } from '../lib/erros';
-import { data } from '../lib/formato';
+import { estaOnline } from '../lib/dados';
+import { data, relativo } from '../lib/formato';
 import { useSessao } from '../lib/sessao';
 import { supabase } from '../lib/supabase';
 import { chamarAdminUsuarios, useEmails } from '../lib/usuarios';
+import { ConversasIa } from './conversas-ia';
 import { VendedorasEquipe } from './vendedoras-equipe';
 
-type Admin = { id: string; nome: string; razao_social: string | null; codigo: string | null; criado_em: string };
+type Admin = { id: string; nome: string; razao_social: string | null; codigo: string | null; criado_em: string; ultimo_acesso: string | null };
 
 // "Minha conta" (meu nome e e-mail de login) + quem tem acesso de administrador.
 export function PaginaEquipe() {
@@ -22,7 +24,7 @@ export function PaginaEquipe() {
   const admins = useQuery({
     queryKey: ['admins-painel'],
     queryFn: async () => {
-      const { data: linhas, error } = await supabase.from('perfis').select('id, nome, razao_social, codigo, criado_em').eq('tipo', 'admin').order('nome');
+      const { data: linhas, error } = await supabase.from('perfis').select('id, nome, razao_social, codigo, criado_em, ultimo_acesso').eq('tipo', 'admin').order('nome');
       if (error) throw error;
       return linhas as Admin[];
     },
@@ -46,6 +48,7 @@ export function PaginaEquipe() {
   const [novoEmail, setNovoEmail] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [editando, setEditando] = useState<{ id: string; nome: string } | null>(null);
+  const [verIa, setVerIa] = useState<Admin | null>(null);
 
   const nomeAtual = meuNome ?? perfil?.nome ?? '';
   const emailAtual = session?.user.email ?? '';
@@ -196,6 +199,16 @@ export function PaginaEquipe() {
                     ),
                 },
                 { chave: 'email', titulo: 'E-mail de login', ordenar: (a) => emails[a.id], celula: (a) => emails[a.id] ?? '—' },
+                {
+                  chave: 'acesso',
+                  titulo: 'Último acesso',
+                  ordenar: (a) => a.ultimo_acesso,
+                  celula: (a) => (
+                    <span className="sem-quebra" title={a.ultimo_acesso ? new Date(a.ultimo_acesso).toLocaleString('pt-BR') : undefined}>
+                      {estaOnline(a.ultimo_acesso) ? <strong style={{ color: 'var(--sucesso)' }}>online agora</strong> : relativo(a.ultimo_acesso)}
+                    </span>
+                  ),
+                },
                 { chave: 'desde', titulo: 'Cadastro', ordenar: (a) => a.criado_em, celula: (a) => data(a.criado_em) },
                 {
                   chave: 'acoes',
@@ -203,6 +216,9 @@ export function PaginaEquipe() {
                   classe: 'estreito',
                   celula: (a) => (
                     <div className="linha" style={{ flexWrap: 'nowrap' }}>
+                      <Botao pequeno onClick={() => setVerIa(a)}>
+                        Conversas com a IA
+                      </Botao>
                       <Botao pequeno onClick={() => setEditando({ id: a.id, nome: a.nome })}>
                         Editar nome
                       </Botao>
@@ -219,6 +235,12 @@ export function PaginaEquipe() {
           )}
         </Cartao>
         <VendedorasEquipe />
+
+        {verIa ? (
+          <Modal titulo={`Conversas com a RDL AI · ${verIa.nome}`} aoFechar={() => setVerIa(null)} largo>
+            <ConversasIa usuarioId={verIa.id} />
+          </Modal>
+        ) : null}
 
         <p className="texto-3 pequeno">Para dar acesso de administrador a alguém, abra o cliente em Clientes e ligue a opção "Acesso de administrador".</p>
       </div>
