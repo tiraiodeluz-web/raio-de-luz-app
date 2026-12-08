@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import NetInfo from '@react-native-community/netinfo';
-import { Image } from 'expo-image';
 import { useEffect } from 'react';
 
 import { urlImagem } from '@/lib/imagem';
+import { prefetchImagens } from '@/lib/prefetch-imagens';
 import { buscarPaginaProdutos, chaveListaProdutos, useCatalogos, useCategorias, type FiltroProdutos } from '@/lib/produtos';
 
 const UM_MINUTO = 60_000;
@@ -54,7 +54,7 @@ export function usePrefetchListas() {
               .slice(0, 8)
               .map((p) => urlImagem(p.imagem_principal, 'card'))
               .filter((u): u is string => !!u);
-            if (urls.length > 0) await Image.prefetch(urls, 'memory-disk').catch(() => {});
+            prefetchImagens(urls);
           }),
         );
       }

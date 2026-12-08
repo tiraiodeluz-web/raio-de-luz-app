@@ -27,6 +27,7 @@ import { useToast } from '@/lib/toast-context';
 import { useVoarCarrinho } from '@/lib/voar-carrinho';
 import { useRecursos20 } from '@/lib/versao-app';
 import { urlImagem } from '@/lib/imagem';
+import { prefetchImagens } from '@/lib/prefetch-imagens';
 
 export default function DetalheProdutoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -72,7 +73,7 @@ export default function DetalheProdutoScreen() {
       .map((santo) => (santo.fotoUrl ? urlImagem(santo.fotoUrl, 'grande') : undefined))
       .filter((u): u is string => !!u)
       .slice(0, 24);
-    if (urls.length > 0) Image.prefetch(urls, 'memory-disk').catch(() => {});
+    prefetchImagens(urls);
   }, [data]);
 
   // Trocar de santo limpa o texto digitado — personalização é por variação

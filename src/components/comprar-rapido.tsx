@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useAdicionarAoCarrinho } from '@/lib/carrinho';
 import { formatarReais, precoExibido } from '@/lib/formatacao';
 import { urlImagem } from '@/lib/imagem';
+import { prefetchImagens } from '@/lib/prefetch-imagens';
 import { ehSantoPersonalizado, useProdutoDetalhe, type ProdutoResumo, type SantoDoProduto, type VariacaoProduto } from '@/lib/produtos';
 import { useToast } from '@/lib/toast-context';
 import { useVoarCarrinho } from '@/lib/voar-carrinho';
@@ -99,7 +100,7 @@ export function ComprarRapido({ produto, onFechar }: Props) {
       .map((s) => (s.fotoUrl ? urlImagem(s.fotoUrl, 'card') : undefined))
       .filter((u): u is string => !!u)
       .slice(0, 24);
-    if (urls.length > 0) Image.prefetch(urls, 'memory-disk').catch(() => {});
+    prefetchImagens(urls);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 

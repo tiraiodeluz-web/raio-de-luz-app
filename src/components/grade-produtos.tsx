@@ -9,6 +9,7 @@ import { ProdutoCard } from '@/components/produto-card';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { urlImagem } from '@/lib/imagem';
+import { prefetchImagens } from '@/lib/prefetch-imagens';
 import type { ProdutoResumo, useProdutos } from '@/lib/produtos';
 
 type QueryResultado = ReturnType<typeof useProdutos>;
@@ -35,7 +36,7 @@ export function GradeProdutos({ query, mostrarContagem, mostrarComprar, mensagem
   // antecipado de "carregando" (regra dos hooks).
   useEffect(() => {
     const urls = itens.map((p) => urlImagem(p.imagem_principal, 'card')).filter((u): u is string => !!u);
-    if (urls.length > 0) Image.prefetch(urls, 'memory-disk').catch(() => {});
+    prefetchImagens(urls);
   }, [itens.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isLoading) {
